@@ -6835,32 +6835,52 @@ async function addFromQrText(raw) {
   if (activeEmpresa === EMPRESA_PERFUMES) {
     const caps = getProductCaps(p);
     const keys = Object.keys(caps).filter(k => caps[k]).sort((a,b)=>+a-+b);
-    let ml = null;
-    // si el QR traía ml en segunda parte
     const parts = payload.split(/[;\t,]/).map(x => x.trim()).filter(Boolean);
-    if (parts.length >= 2 && /^\d+(\.\d+)?$/.test(parts[1])) ml = +parts[1];
-    if (ml == null) {
-      if (keys.length === 1) ml = +keys[0];
-      else if (keys.length > 1) ml = await openCapModal(p);
-      else { toast(code + ' sin capacidades/fórmula'); return false; }
+    // Lab: tiene capacidades/fórmula
+    if (keys.length > 0) {
+      let ml = null;
+      if (parts.length >= 2 && /^\d+(\.\d+)?$/.test(parts[1])) ml = +parts[1];
+      if (ml == null) {
+        if (keys.length === 1) ml = +keys[0];
+        else ml = await openCapModal(p);
+      }
+      if (ml == null) return false;
+      const c = caps[String(Math.round(ml))] || caps[String(ml)];
+      if (!c) { toast(code + ': sin fórmula ' + ml + ' ml'); return false; }
+      let cant = 1;
+      if (parts.length >= 3) cant = parseFloat(String(parts[2]).replace(',', '.')) || 1;
+      const row = {
+        name: (basePerfumeName(p.name) || p.name) + ' ' + Math.round(ml) + 'ml',
+        cant,
+        costo: +c.compra || 0,
+        precio: +c.venta || 0,
+        sub: 0,
+        codigo: code
+      };
+      row.sub = lineSub(row);
+      currentLines.push(row);
+      renderLines();
+      toast('📷 ' + row.name + ' ×' + cant);
+      return true;
     }
-    if (ml == null) return false;
-    const c = caps[String(Math.round(ml))] || caps[String(ml)];
-    if (!c) { toast(code + ': sin fórmula ' + ml + ' ml'); return false; }
-    let cant = 1;
-    if (parts.length >= 3) cant = parseFloat(parts[2].replace(',', '.')) || 1;
-    const row = {
-      name: (basePerfumeName(p.name) || p.name) + ' ' + Math.round(ml) + 'ml',
-      cant,
-      costo: +c.compra || 0,
-      precio: +c.venta || 0,
+    // Libre (➕ Nuevo: envases, tapas, calcas, alcohol…) — sin fórmula
+    let cantL = 1;
+    if (parts.length >= 2 && /^\d+(\.\d+)?$/.test(parts[1])) {
+      cantL = parseFloat(String(parts[1]).replace(',', '.')) || 1;
+    }
+    if (parts.length >= 3) cantL = parseFloat(String(parts[2]).replace(',', '.')) || cantL;
+    const rowL = {
+      name: p.name || code,
+      cant: cantL,
+      costo: +p.compra || 0,
+      precio: +p.venta || 0,
       sub: 0,
       codigo: code
     };
-    row.sub = lineSub(row);
-    currentLines.push(row);
+    rowL.sub = lineSub(rowL);
+    currentLines.push(rowL);
     renderLines();
-    toast('📷 ' + row.name + ' ×' + cant);
+    toast('📷 ' + rowL.name + (cantL !== 1 ? (' ×' + cantL) : ''));
     return true;
   }
   // Atcb
@@ -11565,11 +11585,20 @@ function basePerfumeName(name) {
 }
 function getProductCaps(p) {
   if (!p) return {};
-  if (p.caps && typeof p.caps === 'object') return p.caps;
+  if (p.caps && typeof p.caps === 'object') {
+    // Solo capacidades con datos reales (evita caps vacíos {} o basura)
+    const clean = {};
+    Object.keys(p.caps).forEach(function (k) {
+      const c = p.caps[k];
+      if (c && typeof c === 'object' && (c.compra != null || c.venta != null || c.lab)) clean[k] = c;
+    });
+    if (Object.keys(clean).length) return clean;
+  }
   const out = {};
-  if (p.lab && p.lab.ml) {
-    const k = String(Math.round(+p.lab.ml));
-    out[k] = { compra: +p.compra || 0, venta: +p.venta || 0, lab: p.lab };
+  // Solo Lab con fórmula real
+  if (p.lab && (p.lab.ml || (p.lab.quim && p.lab.quim.length) || (p.lab.imp && p.lab.imp.length))) {
+    const k = String(Math.round(+p.lab.ml || 0));
+    if (+k > 0) out[k] = { compra: +p.compra || 0, venta: +p.venta || 0, lab: p.lab };
   }
   return out;
 }
