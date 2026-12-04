@@ -878,6 +878,7 @@ nav button.active{color:var(--accent)}
   #factura #factRight{ grid-column: 2; }
   /* Laboratorio: químicos | implementos lado a lado */
   .lab-cols{
+    display:block!important;
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 14px 18px;
@@ -1975,10 +1976,9 @@ header #empresaSelect{
         <div class="label" style="margin-bottom:4px">Químicos (g)</div>
         <div id="pLabQuim"></div>
         <button type="button" class="sm secondary" id="btnPLabAddQ" style="width:100%;margin:6px 0">+ Químico</button>
-        <div class="label" style="margin:8px 0 4px">Implementos (ud)</div>
-        <div id="pLabImp"></div>
-        <button type="button" class="sm secondary" id="btnPLabAddI" style="width:100%;margin:6px 0">+ Implemento</button>
-        <p class="hint" id="pLabHint" style="margin:4px 0 0">Edita insumos; al guardar se actualiza el costo de compra si hay fórmula.</p>
+        <div id="pLabImp" style="display:none"></div>
+        <button type="button" class="sm secondary" id="btnPLabAddI" style="display:none">+ Implemento</button>
+        <p class="hint" id="pLabHint" style="margin:4px 0 0">Solo químicos (gramos). Al guardar se actualiza el costo de compra según la fórmula.</p>
       </div>
 
     </div>
@@ -2035,8 +2035,9 @@ header #empresaSelect{
       <input type="url" id="insImgUrl" placeholder="https://… foto del insumo" style="margin-bottom:4px">
       <input type="url" id="insFichaTecnicaUrl" placeholder="https://... imagen ficha técnica" style="margin-bottom:8px">
       <img id="insImgPreview" class="prod-img-preview" alt="preview" style="margin-bottom:8px">
-      <div class="grid2" style="margin-bottom:6px">
-        <input id="insPrecio" type="number" min="0" step="0.0001" placeholder="Precio base ($/g o $/ud)">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:6px">
+        <input id="insPrecio" type="number" min="0" step="0.0001" placeholder="Precio compra" title="Precio de compra ($/g o $/ud)">
+        <input id="insVenta" type="number" min="0" step="0.0001" placeholder="Precio venta" title="Precio de venta ($/g o $/ud)">
         <input id="insStock" type="number" min="0" step="0.01" placeholder="Stock">
       </div>
       <input id="insFamilia" placeholder="Familia olfativa (amaderado, cítrico, dulce…)" style="margin-bottom:6px" autocomplete="off">
@@ -2120,13 +2121,12 @@ header #empresaSelect{
           <input id="labFamilia" placeholder="Familia olfativa (amaderado, cítrico, dulce…)" style="margin-bottom:6px" autocomplete="off">
           <textarea id="labObs" placeholder="Característica del perfume" style="min-height:56px"></textarea>
         </div>
-        <div class="lab-cols">
+        <div class="lab-cols" style="display:block">
           <div class="lab-col">
-            <div class="section-title" style="margin-top:4px;font-size:13px">Químicos (gramos)</div>
+            <div class="section-title" style="margin-top:4px;font-size:13px">Químicos (gramos) — fórmula</div>
             <div id="labQuim"></div>
           </div>
-          <div class="lab-col">
-            <div class="section-title" style="margin-top:4px;font-size:13px">Implementos (unidades)</div>
+          <div class="lab-col" style="display:none">
             <div id="labImp"></div>
           </div>
         </div>
@@ -4147,6 +4147,7 @@ function loadFromObj(obj) {
     cat: i.cat === 'implemento' ? 'implemento' : 'quimico',
     producto: i.producto || i.name || '',
     precio: +i.precio || 0,
+    venta: (i.venta != null && i.venta !== '') ? (+i.venta || 0) : (+i.precio || 0),
     stock: +i.stock || 0,
     obs: i.obs || '',
     familia: i.familia || i.familiaOlfativa || '',
@@ -5762,9 +5763,9 @@ btnSaveProd.onclick = async () => {
       ml: mlSel,
       margen: parseFloat((document.getElementById('pLabMargen') || {}).value) || 0,
       quim: prodLabQ.filter(x => x.prod).map(x => ({ prod: x.prod, g: +x.g || 0, precio: +x.precio || 0 })),
-      imp: prodLabI.filter(x => x.prod).map(x => ({ prod: x.prod, u: +x.u || 0, precio: +x.precio || 0 }))
+      imp: [] // fórmulas solo con químicos (gramos)
     };
-    if (!lab.quim.length && !lab.imp.length) lab = null;
+    if (!lab.quim.length) lab = null;
   }
 
   // Edición de UNA capacidad de perfume lab
@@ -6725,17 +6726,17 @@ function findInsumoByCode(code) {
   return ins || null;
 }
 
-/** Línea de factura desde un insumo (costo = precio base; venta editable) */
+/** Línea de factura desde un insumo (compra + venta) */
 function invoiceRowFromInsumo(ins, cant) {
   const c = (cant != null && +cant > 0) ? +cant : 1;
-  const unit = (ins.cat === 'implemento') ? 'ud' : 'g';
-  const name = (ins.producto || ins.codigo || 'Insumo') + (unit ? '' : '');
+  const name = ins.producto || ins.codigo || 'Insumo';
   const costo = +ins.precio || 0;
+  const venta = (ins.venta != null && +ins.venta > 0) ? +ins.venta : costo;
   const row = {
     name: name,
     cant: c,
     costo: costo,
-    precio: costo, // venta inicial = costo; se puede editar en la línea
+    precio: venta,
     sub: 0,
     codigo: normInsCodigo(ins.codigo) || (ins.codigo || '')
   };
@@ -7515,7 +7516,7 @@ btnAddLine.onclick = () => {
     if (normCodigoId(name) === normCodigoId(p.codigo)) name = p.name || name;
   } else if (ins) {
     if (!document.getElementById('fCosto')?.value) costo = +ins.precio || 0;
-    if (!fPrecio.value) precio = +ins.precio || 0;
+    if (!fPrecio.value) precio = (ins.venta != null && +ins.venta > 0) ? +ins.venta : (+ins.precio || 0);
     name = ins.producto || name;
   }
   const row = {
@@ -11153,7 +11154,8 @@ function viewInsDetail(id) {
   html += `<div class="d-row">🧴 <strong>Nombre:</strong> ${escapeHtml(i.producto || '')}</div>`;
   if (i.codigo) html += `<div class="d-row">🪪 <strong>Código id:</strong> ${escapeHtml(i.codigo)}</div>`;
   html += `<div class="d-row">🏷️ <strong>Categoría:</strong> ${escapeHtml(catLabel)}</div>`;
-  html += `<div class="d-row">💰 <strong>Precio base:</strong> $ ${formatMoneyInput(i.precio)} / ${und}</div>`;
+  html += `<div class="d-row">💰 <strong>Precio compra:</strong> $ ${formatMoneyInput(i.precio)} / ${und}</div>`;
+  html += `<div class="d-row">🏷️ <strong>Precio venta:</strong> $ ${formatMoneyInput(i.venta != null ? i.venta : i.precio)} / ${und}</div>`;
   html += `<div class="d-row">📦 <strong>Stock:</strong> ${i.stock ?? 0} ${und}</div>`;
   if (i.familia || i.familiaOlfativa) html += `<div class="d-row">👃 <strong>Familia olfativa:</strong> ${escapeHtml(i.familia || i.familiaOlfativa)}</div>`;
   if (i.obs) {
@@ -11184,7 +11186,8 @@ function waInsObs(id) {
   const cod = (i.codigo || '').trim();
   const lines = ['*' + name + '* (' + und + ')'];
   if (cod) lines.push('🪪 ' + cod);
-  lines.push('Precio base: $ ' + formatMoneyInput(i.precio) + ' / ' + und);
+  lines.push('Precio compra: $ ' + formatMoneyInput(i.precio) + ' / ' + und);
+  lines.push('Precio venta: $ ' + formatMoneyInput(i.venta != null ? i.venta : i.precio) + ' / ' + und);
   if (obs) lines.push('', obs);
   const text = lines.join('\n');
   const urls = [];
@@ -11241,7 +11244,7 @@ function renderInsumos() {
         return `<div class="list-card" data-ins-id="${i.id}">
           <div class="title">${escapeHtml(i.producto)} <span class="chip" style="background:#1a2a3d;color:var(--accent)">${und}</span></div>
           ${icod ? `<div class="line">🪪 <strong>${escapeHtml(icod)}</strong></div>` : ''}
-          <div class="line">Precio base: <strong>$ ${formatMoneyInput(i.precio)}</strong> / ${und} · Stock: <strong>${i.stock || 0}</strong></div>
+          <div class="line">Compra: <strong>$ ${formatMoneyInput(i.precio)}</strong> · Venta: <strong>$ ${formatMoneyInput(i.venta != null ? i.venta : i.precio)}</strong> / ${und} · Stock: <strong>${i.stock || 0}</strong></div>
           ${provLines || '<div class="line" style="color:var(--muted)">🏭 Sin proveedores anotados</div>'}
           ${(i.familia || i.familiaOlfativa) ? `<div class="line">👃 ${escapeHtml(i.familia || i.familiaOlfativa)}</div>` : ''}
           <div class="row-actions" style="margin-top:8px;justify-content:flex-start;flex-wrap:wrap">
@@ -11265,6 +11268,7 @@ function openInsForm(isNew) {
     document.getElementById('insCat').value = 'quimico';
     document.getElementById('insProd').value = '';
     document.getElementById('insPrecio').value = '';
+    const iv0 = document.getElementById('insVenta'); if (iv0) iv0.value = '';
     document.getElementById('insStock').value = '0';
     const fam = document.getElementById('insFamilia'); if (fam) fam.value = '';
     const obs = document.getElementById('insObs'); if (obs) obs.value = '';
@@ -11286,6 +11290,8 @@ function editInsumo(id) {
   document.getElementById('insCat').value = i.cat || 'quimico';
   document.getElementById('insProd').value = i.producto || '';
   document.getElementById('insPrecio').value = i.precio || 0;
+  const ivE = document.getElementById('insVenta');
+  if (ivE) ivE.value = (i.venta != null ? i.venta : i.precio) || 0;
   document.getElementById('insStock').value = i.stock || 0;
   const fam = document.getElementById('insFamilia'); if (fam) fam.value = i.familia || i.familiaOlfativa || '';
   const obs = document.getElementById('insObs'); if (obs) obs.value = i.obs || '';
@@ -11542,6 +11548,12 @@ async function saveInsumo() {
     img: img || '',
     fichaTecnica: normImgUrl((document.getElementById('insFichaTecnicaUrl') || {}).value || ''),
     precio: parseFloat(document.getElementById('insPrecio').value) || 0,
+    venta: (function () {
+      var c = parseFloat(document.getElementById('insPrecio').value) || 0;
+      var vEl = document.getElementById('insVenta');
+      if (!vEl || String(vEl.value || '').trim() === '') return c;
+      return parseFloat(vEl.value) || 0;
+    })(),
     stock: parseFloat(document.getElementById('insStock').value) || 0,
     obs: ((document.getElementById('insObs') || {}).value || '').trim(),
     familia: ((document.getElementById('insFamilia') || {}).value || '').trim(),
@@ -11830,7 +11842,7 @@ async function guardarStockLab() {
     ml,
     margen: r.margen || parseFloat((document.getElementById('labMargen') || {}).value) || 0,
     quim: labQ.filter(x => x.prod).map(x => ({ prod: x.prod, g: +x.g || 0, precio: +x.precio || 0 })),
-    imp: labI.filter(x => x.prod).map(x => ({ prod: x.prod, u: +x.u || 0, precio: +x.precio || 0 }))
+    imp: []
   };
   let p = products.find(x =>
     (x.empresa || EMPRESA_PERFUMES) === EMPRESA_PERFUMES &&
@@ -11875,14 +11887,10 @@ async function guardarStockLab() {
   }
   labQ.filter(x => x.prod).forEach(l => {
     if (!insumos.find(i => i.cat === 'quimico' && (i.producto || '').toLowerCase() === l.prod.toLowerCase())) {
-      insumos.push({ id: nextInsId++, cat: 'quimico', producto: l.prod, precio: l.precio || 0, stock: 0 });
+      insumos.push({ id: nextInsId++, cat: 'quimico', producto: l.prod, precio: l.precio || 0, venta: l.precio || 0, stock: 0 });
     }
   });
-  labI.filter(x => x.prod).forEach(l => {
-    if (!insumos.find(i => i.cat === 'implemento' && (i.producto || '').toLowerCase() === l.prod.toLowerCase())) {
-      insumos.push({ id: nextInsId++, cat: 'implemento', producto: l.prod, precio: l.precio || 0, stock: 0 });
-    }
-  });
+  // Implementos ya no forman parte de la fórmula Lab
   await autoSave();
   document.getElementById('labNombre').value = nombre;
   const _lo = document.getElementById('labObs'); if (_lo) _lo.value = obs;
