@@ -1945,7 +1945,7 @@ header #empresaSelect{
       <div class="form-row" style="margin:0 0 6px">
         <label class="label">Código id</label>
         <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
-        <input id="pCodigo" placeholder="Auto: 1-0001 / 2-0001" autocomplete="off" style="flex:1;margin:0">
+        <input id="pCodigo" placeholder="Auto aleatorio: 1-#### / 2-####" autocomplete="off" style="flex:1;margin:0">
         <button type="button" class="sm warn" id="btnUnlockCodigo" title="Editar código id">✏️</button>
       </div>
       </div>
@@ -2107,7 +2107,7 @@ header #empresaSelect{
         <input id="labNombre" placeholder="Nombre del producto (ej. perfume floral 50ml)" style="margin-bottom:8px;width:100%">
         <div style="display:grid;grid-template-columns:110px 1fr;gap:8px;margin-bottom:8px">
           <select id="labML" title="Capacidad ml"><option value="30">30 ml</option><option value="60" selected>60 ml</option><option value="120">120 ml</option></select>
-          <input id="labCodigo" placeholder="Código id (auto: 2-0001)" autocomplete="off">
+          <input id="labCodigo" placeholder="Código id (auto aleatorio 2-####)" autocomplete="off">
         </div>
         <div class="prod-img-box">
           <img id="labImgPreview" class="prod-img-preview" alt="Foto producto">
@@ -5162,18 +5162,33 @@ function normCodigoId(c) {
   if (m) return m[1] + '-' + m[2].padStart(4, '0');
   return s;
 }
-/** Siguiente código libre 1-0001 / 2-0001 … */
+/** Código id: prefijo + 4 dígitos aleatorios únicos (sin repetir en la empresa) */
 function nextCodigoId(empresa) {
   const pref = empCodigoPrefix(empresa);
   const emp = empresa || activeEmpresa;
-  let max = 0;
-  (products || []).forEach(p => {
+  const used = Object.create(null);
+  (products || []).forEach(function (p) {
     if ((p.empresa || EMPRESA_ATCB) !== emp) return;
     const n = normCodigoId(p.codigo);
-    const m = n.match(new RegExp('^' + pref + '-(\\d+)$'));
-    if (m) max = Math.max(max, parseInt(m[1], 10) || 0);
+    const m = n.match(new RegExp('^' + pref + '-(\d+)$', 'i'));
+    if (m) used[parseInt(m[1], 10)] = true;
   });
-  return pref + '-' + String(max + 1).padStart(4, '0');
+  const libres = [];
+  for (let i = 1; i <= 9999; i++) {
+    if (!used[i]) libres.push(i);
+  }
+  let num;
+  if (libres.length) {
+    num = libres[Math.floor(Math.random() * libres.length)];
+  } else {
+    let max = 0;
+    Object.keys(used).forEach(function (k) {
+      const v = parseInt(k, 10);
+      if (v > max) max = v;
+    });
+    num = max + 1;
+  }
+  return pref + '-' + String(num).padStart(4, '0');
 }
 function suggestCodigoIfEmpty(inputEl, empresa) {
   if (!inputEl) return;
