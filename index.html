@@ -2030,7 +2030,7 @@ header #empresaSelect{
         <option value="implemento">Implemento (unidades)</option>
       </select>
       <input id="insProd" placeholder="Nombre del producto" style="margin-bottom:6px">
-      <input id="insCodigo" placeholder="Auto: iq-0001 / ii-0001 (editable)" style="margin-bottom:6px;text-transform:uppercase" autocomplete="off">
+      <input id="insCodigo" placeholder="Auto aleatorio: iq-#### / ii-####" style="margin-bottom:6px;text-transform:uppercase" autocomplete="off">
       <p class="hint" style="margin:0 0 6px">Químico <code>iq-0001</code> · Implemento <code>ii-0001</code></p>
       <input type="url" id="insImgUrl" placeholder="https://… foto del insumo" style="margin-bottom:4px">
       <input type="url" id="insFichaTecnicaUrl" placeholder="https://... imagen ficha técnica" style="margin-bottom:8px">
@@ -2391,7 +2391,7 @@ header #empresaSelect{
               <input id="setInsNextIi" readonly style="opacity:.9" title="Se calcula solo">
             </div>
           </div>
-          <p class="hint" style="margin:6px 0 0">Prefijos fijos: <strong>iq-</strong> esencias/químicos · <strong>ii-</strong> implementos. Al crear un insumo se asigna el siguiente libre. No hace falta editarlos a mano.</p>
+          <p class="hint" style="margin:6px 0 0">Prefijos fijos: <strong>iq-</strong> esencias/químicos · <strong>ii-</strong> implementos. Al crear un insumo se asigna un código aleatorio de 4 dígitos (sin repetir). Puedes editarlo a mano si hace falta.</p>
         </div>
         <p class="hint" style="margin:0 0 8px">Nombre comercial de la empresa activa (selector, encabezado, libro). Puedes cambiarlo cuando quieras.</p>
         <div class="form-row"><label class="label">Nombre / Razón social · PDF, térmica, WA, CxC</label>
@@ -5226,15 +5226,31 @@ function normInsCodigo(c) {
   if (m) return m[1].toLowerCase() + '-' + m[2].padStart(4, '0');
   return s;
 }
+/** Insumos: iq-/ii- + 4 dígitos aleatorios únicos (sin repetir) */
 function nextInsCodigo(cat) {
   const pref = (cat === 'implemento') ? 'ii' : 'iq';
-  let max = 0;
-  (insumos || []).forEach(i => {
+  const used = Object.create(null);
+  (insumos || []).forEach(function (i) {
     const n = normInsCodigo(i.codigo);
-    const m = n.match(new RegExp('^' + pref + '-(\\d+)$'));
-    if (m) max = Math.max(max, parseInt(m[1], 10) || 0);
+    const m = n.match(new RegExp('^' + pref + '-(\d+)$', 'i'));
+    if (m) used[parseInt(m[1], 10)] = true;
   });
-  return pref + '-' + String(max + 1).padStart(4, '0');
+  const libres = [];
+  for (let i = 1; i <= 9999; i++) {
+    if (!used[i]) libres.push(i);
+  }
+  let num;
+  if (libres.length) {
+    num = libres[Math.floor(Math.random() * libres.length)];
+  } else {
+    let max = 0;
+    Object.keys(used).forEach(function (k) {
+      const v = parseInt(k, 10);
+      if (v > max) max = v;
+    });
+    num = max + 1;
+  }
+  return pref + '-' + String(num).padStart(4, '0');
 }
 function isInsCodigoTaken(codigo, excludeId) {
   const n = normInsCodigo(codigo);
