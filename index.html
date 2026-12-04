@@ -4114,7 +4114,7 @@ function loadFromObj(obj) {
       const costo = parseMoney(it.costo) || 0;
       const precio = parseMoney(it.precio) || 0;
       const sub = Math.round((parseMoney(it.sub) || cant * precio) * 100) / 100;
-      return { name: it.name || '', cant, costo, precio, sub };
+      return { name: it.name || '', codigo: it.codigo || '', cant, costo, precio, sub };
     }),
     obs: inv.obs || '', total: parseMoney(inv.total) || 0,
     abonos: Array.isArray(inv.abonos) ? inv.abonos.map(a => ({
@@ -5170,7 +5170,7 @@ function nextCodigoId(empresa) {
   (products || []).forEach(function (p) {
     if ((p.empresa || EMPRESA_ATCB) !== emp) return;
     const n = normCodigoId(p.codigo);
-    const m = n.match(new RegExp('^' + pref + '-(\d+)$', 'i'));
+    const m = n.match(new RegExp('^' + pref + '-(\\d+)$', 'i'));
     if (m) used[parseInt(m[1], 10)] = true;
   });
   const libres = [];
@@ -5232,7 +5232,7 @@ function nextInsCodigo(cat) {
   const used = Object.create(null);
   (insumos || []).forEach(function (i) {
     const n = normInsCodigo(i.codigo);
-    const m = n.match(new RegExp('^' + pref + '-(\d+)$', 'i'));
+    const m = n.match(new RegExp('^' + pref + '-(\\d+)$', 'i'));
     if (m) used[parseInt(m[1], 10)] = true;
   });
   const libres = [];
@@ -6378,6 +6378,7 @@ function normalizeLines(lines) {
     const sub = Math.round(cant * precio * 100) / 100;
     return {
       name: x.name || '',
+      codigo: x.codigo || '',
       cant,
       costo,
       precio,
@@ -6633,7 +6634,7 @@ function renderLines() {
         return `<div class="line-item">
           <div>
             <div class="desc">${escapeHtml(it.name)}</div>
-            <div class="meta">Cant. ${it.cant} · Costo ${money(it.costo || 0)} · Venta ${money(it.precio)} = ${money(lineSub(it))}</div>
+            <div class="meta">Cant. ${it.cant} · Costo interno ${money(it.costo || 0)} · Precio venta ${money(it.precio)} = ${money(lineSub(it))}</div>
             <div class="meta">Rent. línea: <strong class="${rent >= 0 ? 'income' : 'expense'}">${money(rent)}</strong></div>
           </div>
           <div class="row-actions">
@@ -6762,7 +6763,7 @@ function invoiceRowFromInsumo(ins, cant) {
   const c = (cant != null && +cant > 0) ? +cant : 1;
   const name = ins.producto || ins.codigo || 'Insumo';
   const costo = +ins.precio || 0;
-  const venta = (ins.venta != null && +ins.venta > 0) ? +ins.venta : costo;
+  const venta = (ins.venta != null && ins.venta !== '') ? parseMoney(ins.venta) : 0;
   const row = {
     name: name,
     cant: c,
@@ -6813,6 +6814,7 @@ function parseBulkFactText(text) {
       cant = parts.length > 1 ? (parseFloat(String(parts[1]).replace(',', '.')) || 1) : 1;
     }
     if (!code) { errors.push('L' + (idx+1) + ': sin código'); return; }
+    if (!Number.isFinite(cant) || cant <= 0) { errors.push('L' + (idx+1) + ': cantidad debe ser mayor que cero'); return; }
     // Primero stock; si no, insumos (iq-/ii-)
     const p = findStockProductByCode(code, activeEmpresa);
     if (!p) {
@@ -6832,6 +6834,10 @@ function parseBulkFactText(text) {
       const caps = getProductCaps(p);
       const keys = Object.keys(caps).sort((a,b)=>+a-+b);
       if (keys.length) {
+        if (parts.length === 2) {
+          ml = parseFloat(String(parts[1]).replace(',', '.'));
+          cant = 1;
+        }
         // Producto Lab: requiere capacidad ml
         if (ml == null || !Number.isFinite(ml) || ml <= 0) {
           if (keys.length === 1) ml = +keys[0];
@@ -7434,6 +7440,10 @@ async function closeQrScanner() {
 
 
 fProdSearch.oninput = () => {
+  // Evita reutilizar el precio/costo del producto anterior al escribir o escanear otro código.
+  fPrecio.value = '';
+  const costoInput = document.getElementById('fCosto');
+  if (costoInput) costoInput.value = '';
   const raw = fProdSearch.value || '';
   const q = raw.trim().toLowerCase();
   const drop = prodDrop;
@@ -7510,12 +7520,13 @@ fProdSearch.addEventListener('keydown', (e) => {
   }
 });
 
-btnAddLine.onclick = () => {
+btnAddLine.onclick = async () => {
   const rawBulk = fProdSearch.value || '';
   if (applyBulkFactLines(rawBulk)) return;
   let name = fProdSearch.value.trim();
   if (!name) return toast('Escribe o elige un producto');
-  const cant = parseMoney(fCant.value) || 1;
+  const cant = parseMoney(fCant.value);
+  if (!Number.isFinite(cant) || cant <= 0) return toast('La cantidad debe ser mayor que cero');
   let costo = parseMoney(document.getElementById('fCosto')?.value);
   let precio = parseMoney(fPrecio.value);
   // Resolver por nombre exacto (empresa activa) o por código
@@ -7540,14 +7551,35 @@ btnAddLine.onclick = () => {
   if (!p) p = findStockProductByCode(name, activeEmpresa);
   let ins = null;
   if (!p) ins = findInsumoByCode(name);
+  // Si se escribe directamente el código de un perfume Lab, pedir/seleccionar su capacidad.
+  let precioCapacidad = false;
+  if (p && activeEmpresa === EMPRESA_PERFUMES) {
+    const caps = getProductCaps(p);
+    const keys = Object.keys(caps).filter(k => caps[k]).sort((a,b)=>+a-+b);
+    if (keys.length) {
+      const typedMl = name.match(/(?:^|\s)(\d+(?:[.,]\d+)?)\s*ml$/i);
+      let ml = typedMl ? parseFloat(typedMl[1].replace(',', '.')) : null;
+      if (ml == null && keys.length === 1) ml = +keys[0];
+      if (ml == null) ml = await openCapModal(p);
+      if (ml == null) return;
+      const cap = caps[String(Math.round(ml))] || caps[String(ml)];
+      if (!cap) return toast('No existe presentación de ' + ml + ' ml para ' + (p.name || name));
+      costo = parseMoney(cap.compra);
+      precio = parseMoney(cap.venta);
+      precioCapacidad = true;
+      name = (basePerfumeName(p.name) || p.name) + ' ' + Math.round(ml) + 'ml';
+    }
+  }
   if (p) {
-    if (!document.getElementById('fCosto')?.value) costo = +p.compra || 0;
-    if (!fPrecio.value) precio = +p.venta || 0;
+    if (!precioCapacidad) {
+      if (!document.getElementById('fCosto')?.value) costo = +p.compra || 0;
+      if (!fPrecio.value) precio = +p.venta || 0;
+    }
     // Si escribió solo el código, usar nombre del producto
     if (normCodigoId(name) === normCodigoId(p.codigo)) name = p.name || name;
   } else if (ins) {
     if (!document.getElementById('fCosto')?.value) costo = +ins.precio || 0;
-    if (!fPrecio.value) precio = (ins.venta != null && +ins.venta > 0) ? +ins.venta : (+ins.precio || 0);
+    if (!fPrecio.value) precio = (ins.venta != null && ins.venta !== '') ? parseMoney(ins.venta) : 0;
     name = ins.producto || name;
   }
   const row = {
@@ -7556,7 +7588,7 @@ btnAddLine.onclick = () => {
     costo: costo || 0,
     precio: precio || 0,
     sub: 0,
-    codigo: p ? (p.codigo || '') : (ins ? (normInsCodigo(ins.codigo) || ins.codigo || '') : '')
+    codigo: p ? (normCodigoId(p.codigo) || p.codigo || '') : (ins ? (normInsCodigo(ins.codigo) || ins.codigo || '') : '')
   };
   row.sub = lineSub(row);
   currentLines.push(row);
@@ -7636,14 +7668,19 @@ async function doSaveFact(tipo) {
     }
   }
   const cliente = fCliente.value.trim() || 'Cliente sin nombre';
-  // Siempre recalcular líneas y total desde cant × precio
+  // No emitir factura con precios de venta sin configurar (el costo nunca sustituye al precio de venta).
+  const invalidQty = currentLines.find(x => !Number.isFinite(parseMoney(x.cant)) || parseMoney(x.cant) <= 0);
+  if (invalidQty) return toast('Cantidad inválida en ' + (invalidQty.name || 'una línea'));
+  const invalidSale = currentLines.find(x => !Number.isFinite(parseMoney(x.precio)) || parseMoney(x.precio) <= 0);
+  if (invalidSale) return toast('Falta configurar un precio de venta mayor que cero en ' + (invalidSale.name || 'una línea'));
+  // Siempre recalcular líneas y total desde cantidad × precio de venta
   const itemsNorm = normalizeLines(currentLines);
   const total = linesTotal(itemsNorm);
   currentLines = itemsNorm; // mantener UI alineada
   const inv = {
     fecha: fFecha.value || today(), tipo, cliente,
     documento: fDoc.value.trim(), direccion: fDir.value.trim(), telefono: fTel.value.trim(),
-    items: itemsNorm.map(x => ({ name: x.name, cant: x.cant, costo: x.costo || 0, precio: x.precio, sub: x.sub })),
+    items: itemsNorm.map(x => ({ name: x.name, codigo: x.codigo || '', cant: x.cant, costo: x.costo || 0, precio: x.precio, sub: x.sub })),
     obs: fObs.value.trim(), total, abonos: [],
     costoTotal: linesCostoTotal(itemsNorm),
     rentabilidad: linesRentabilidad(itemsNorm),
@@ -7662,6 +7699,16 @@ async function doSaveFact(tipo) {
     inv.id = nextInvId++; inv.numero = nextInvCodigo(false, inv.empresa || activeEmpresa);
     invoices.push(inv);
   }
+  if (!validateInvoiceStock(inv, prev)) {
+    // Revertir el reemplazo en memoria si se había sustituido la factura antes de validar.
+    if (editingInvId) {
+      const oldIndex = invoices.findIndex(x => x.id === editingInvId);
+      if (oldIndex >= 0 && prev) invoices[oldIndex] = prev;
+    } else {
+      invoices = invoices.filter(x => x.id !== inv.id);
+    }
+    return;
+  }
   syncContFromInvoice(inv);
   // No crear cliente automático al facturar (evita duplicados). Solo actualiza fecha si ya existe.
   if (cliente) {
@@ -7678,30 +7725,76 @@ async function doSaveFact(tipo) {
   goToInvGuardadas(savedId);
 }
 
-/** Busca producto por nombre; prioriza la empresa de la factura */
-function findProductForStock(name, empId) {
-  const key = (name || '').toLowerCase().trim();
-  if (!key) return null;
-  const list = products || [];
+/** Resuelve una línea por código estable; para facturas antiguas, usa nombre dentro de su empresa. */
+function resolveInvoiceStockItem(it, empId) {
   const emp = empId || activeEmpresa;
-  return list.find(x => (x.empresa || EMPRESA_ATCB) === emp && (x.name || '').toLowerCase().trim() === key)
-    || list.find(x => (x.name || '').toLowerCase().trim() === key)
-    || null;
+  const code = String(it && it.codigo || '').trim();
+  if (code && /^(iq|ii)-/i.test(code)) {
+    const ins = findInsumoByCode(code);
+    return ins ? { kind: 'insumo', item: ins } : null;
+  }
+  if (code) {
+    const p = findStockProductByCode(code, emp);
+    if (p) return { kind: 'producto', item: p };
+  }
+  const key = String(it && it.name || '').toLowerCase().trim();
+  if (!key) return null;
+  const p = (products || []).find(x =>
+    (x.empresa || EMPRESA_ATCB) === emp &&
+    String(x.name || '').toLowerCase().trim() === key
+  );
+  if (p) return { kind: 'producto', item: p };
+  return null;
 }
-/** sign +1 devuelve al stock, −1 consume. Solo líneas con nombre y cant > 0 */
+/** Verifica existencias antes de emitir una factura; al editar considera la devolución de la versión anterior. */
+function validateInvoiceStock(newInv, oldInv) {
+  if (!newInv || newInv.isProyecto || newInv.tipo === 'cotizacion') return true;
+  const available = new Map();
+  const keyFor = (resolved, code, name) => resolved
+    ? resolved.kind + ':' + String(resolved.item.id)
+    : 'unknown:' + (code || name);
+  // Stock disponible actual más lo que se devuelve al reemplazar una factura previa.
+  (oldInv && !oldInv.isProyecto && oldInv.tipo && oldInv.tipo !== 'cotizacion' ? (oldInv.items || []) : []).forEach(it => {
+    const r = resolveInvoiceStockItem(it, oldInv.empresa || newInv.empresa);
+    if (!r) return;
+    const k = keyFor(r, it.codigo, it.name);
+    const cur = available.has(k) ? available.get(k) : (+r.item.stock || 0);
+    available.set(k, cur + (parseMoney(it.cant) || 0));
+  });
+  const required = new Map();
+  const refs = new Map();
+  (newInv.items || []).forEach(it => {
+    const r = resolveInvoiceStockItem(it, newInv.empresa);
+    if (!r) return; // Servicios o líneas sin control de inventario.
+    const k = keyFor(r, it.codigo, it.name);
+    required.set(k, (required.get(k) || 0) + (parseMoney(it.cant) || 0));
+    refs.set(k, { resolved: r, name: it.name || r.item.producto || r.item.name || 'Artículo' });
+  });
+  for (const [k, qty] of required) {
+    const ref = refs.get(k);
+    const base = available.has(k) ? available.get(k) : (+ref.resolved.item.stock || 0);
+    if (qty > base + 0.000001) {
+      toast('Stock insuficiente para ' + ref.name + '. Disponible: ' + base + ' · Solicitado: ' + qty);
+      return false;
+    }
+  }
+  return true;
+}
+/** Ajusta existencias por código; conserva compatibilidad con facturas antiguas sin código. */
 function adjustStockByItems(items, sign, empId) {
   (items || []).forEach(it => {
     const cant = parseMoney(it.cant) || 0;
     if (cant <= 0) return;
-    const p = findProductForStock(it.name, empId);
-    if (!p) return;
-    p.stock = Math.max(0, Math.round(((+p.stock || 0) + sign * cant) * 1000) / 1000);
+    const resolved = resolveInvoiceStockItem(it, empId);
+    if (!resolved) return;
+    const obj = resolved.item;
+    const next = Math.round(((+obj.stock || 0) + sign * cant) * 1000) / 1000;
+    obj.stock = Math.max(0, next);
   });
 }
 /**
  * Ajuste de stock al crear/editar/borrar factura.
- * Cotización no mueve stock. Cualquier otro tipo sí.
- * Al editar: primero se devuelve lo viejo, luego se resta lo nuevo.
+ * Cotización no mueve existencias. Al editar se devuelve primero la versión anterior.
  */
 function applyInvoiceStockChange(oldInv, newInv) {
   if (oldInv && !oldInv.isProyecto && oldInv.tipo && oldInv.tipo !== 'cotizacion') {
@@ -8263,6 +8356,14 @@ async function changeStatus(id, nuevoTipo) {
     }
   }
 
+  // Antes de convertir una cotización en factura, comprobar existencias reales.
+  if (!inv.isProyecto && desde === 'cotizacion' && nuevoTipo !== 'cotizacion') {
+    const candidate = { ...inv, tipo: nuevoTipo };
+    if (!validateInvoiceStock(candidate, null)) {
+      renderInvoices();
+      return;
+    }
+  }
   // Stock si pasa de/a cotización (solo facturas, no proyectos)
   if (!inv.isProyecto) {
     const oldSnap = { tipo: desde, items: inv.items, empresa: inv.empresa, isProyecto: false };
