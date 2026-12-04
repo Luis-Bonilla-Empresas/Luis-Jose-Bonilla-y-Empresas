@@ -2752,7 +2752,7 @@ header #empresaSelect{
     <div id="qrReader"></div>
     <p class="qr-hint" id="qrModalHint">Apunta al QR del producto. Formatos:<br>
       Atcb: <code>1-0001</code> o <code>1-0001;5</code><br>
-      Perfumes: <code>2-0001;30</code> o <code>2-0001;30;2</code><br>
+      Perfumes: <code>2-0001;30</code> · Insumos: <code>iq-0001</code> / <code>ii-0001</code><br>
       Insumos: <code>iq-0001</code> · <code>ii-0001</code>
     </p>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px">
@@ -6704,6 +6704,46 @@ function findStockProductByCode(code, empId) {
   return p || null;
 }
 
+/** Busca insumo por código iq- / ii- (Perfumes L&R) */
+function findInsumoByCode(code) {
+  const want = normInsCodigo(code);
+  if (!want) return null;
+  const list = insumos || [];
+  let ins = list.find(x => normInsCodigo(x.codigo) === want);
+  if (ins) return ins;
+  // match por dígitos + prefijo si viene "iq0001" o similar
+  const m = String(code || '').trim().toLowerCase().match(/^(iq|ii)-?(\d{1,6})$/i);
+  if (m) {
+    const pref = m[1].toLowerCase();
+    const dig = String(parseInt(m[2], 10));
+    ins = list.find(x => {
+      const n = normInsCodigo(x.codigo);
+      const mm = n.match(/^(iq|ii)-(\d+)$/);
+      return mm && mm[1] === pref && String(parseInt(mm[2], 10)) === dig;
+    });
+  }
+  return ins || null;
+}
+
+/** Línea de factura desde un insumo (costo = precio base; venta editable) */
+function invoiceRowFromInsumo(ins, cant) {
+  const c = (cant != null && +cant > 0) ? +cant : 1;
+  const unit = (ins.cat === 'implemento') ? 'ud' : 'g';
+  const name = (ins.producto || ins.codigo || 'Insumo') + (unit ? '' : '');
+  const costo = +ins.precio || 0;
+  const row = {
+    name: name,
+    cant: c,
+    costo: costo,
+    precio: costo, // venta inicial = costo; se puede editar en la línea
+    sub: 0,
+    codigo: normInsCodigo(ins.codigo) || (ins.codigo || '')
+  };
+  row.sub = lineSub(row);
+  return row;
+}
+
+
 /** Pega masiva: Atcb "1-0001;5" · Perfumes "2-0001;30;5" (una línea por ítem) */
 function parseBulkFactText(text) {
   const raw = String(text || '').replace(/\r/g, '\n').trim();
@@ -6720,21 +6760,39 @@ function parseBulkFactText(text) {
     if (!parts.length) return;
     let code, ml = null, cant = 1;
     if (isPerf) {
-      if (parts.length < 2) { errors.push('L' + (idx+1) + ': código;ml;cantidad'); return; }
-      code = normCodigoId(parts[0]);
-      if (parts.length === 2) {
-        cant = parseFloat(String(parts[1]).replace(',', '.')) || 1;
+      const raw0 = parts[0];
+      const looksIns = /^(iq|ii)-?\d+/i.test(String(raw0 || '').trim());
+      if (looksIns) {
+        // Insumo: código o código;cantidad (sin ml)
+        code = normInsCodigo(raw0) || normCodigoId(raw0);
+        cant = parts.length > 1 ? (parseFloat(String(parts[1]).replace(',', '.')) || 1) : 1;
       } else {
-        ml = parseFloat(String(parts[1]).replace(',', '.'));
-        cant = parseFloat(String(parts[2]).replace(',', '.')) || 1;
+        if (parts.length < 2) { errors.push('L' + (idx+1) + ': código;ml;cantidad'); return; }
+        code = normCodigoId(parts[0]);
+        if (parts.length === 2) {
+          cant = parseFloat(String(parts[1]).replace(',', '.')) || 1;
+        } else {
+          ml = parseFloat(String(parts[1]).replace(',', '.'));
+          cant = parseFloat(String(parts[2]).replace(',', '.')) || 1;
+        }
       }
     } else {
       code = normCodigoId(parts[0]);
       cant = parts.length > 1 ? (parseFloat(String(parts[1]).replace(',', '.')) || 1) : 1;
     }
     if (!code) { errors.push('L' + (idx+1) + ': sin código'); return; }
+    // Primero stock; si no, insumos (iq-/ii-)
     const p = findStockProductByCode(code, activeEmpresa);
-    if (!p) { errors.push(code + ' no en stock'); return; }
+    if (!p) {
+      const ins = findInsumoByCode(parts[0] || code);
+      if (ins) {
+        const rowI = invoiceRowFromInsumo(ins, cant);
+        rows.push(rowI);
+        return;
+      }
+      errors.push(code + ' no en stock ni insumos');
+      return;
+    }
     let name = p.name || code;
     let costo = +p.compra || 0;
     let precio = +p.venta || 0;
@@ -6823,13 +6881,46 @@ async function addFromQrText(raw) {
     if (applyBulkFactLines(payload)) return true;
   }
   // Solo código
-  const code = normCodigoId(payload.split(/[;\t,]/)[0] || payload);
-  const p = (products || []).find(x =>
+  const rawCode = (payload.split(/[;\t,]/)[0] || payload).trim();
+  const code = normCodigoId(rawCode);
+  // Insumos (iq- / ii-) — solo tiene sentido en Perfumes; se aceptan siempre si existen
+  if (/^(iq|ii)/i.test(String(rawCode).trim()) || /^(iq|ii)-\d+/i.test(normInsCodigo(rawCode))) {
+    const ins = findInsumoByCode(rawCode);
+    if (ins) {
+      const parts = payload.split(/[;\t,]/).map(x => x.trim()).filter(Boolean);
+      let cant = 1;
+      if (parts.length >= 2 && /^\d+(\.\d+)?$/.test(parts[1])) {
+        cant = parseFloat(String(parts[1]).replace(',', '.')) || 1;
+      }
+      if (parts.length >= 3) cant = parseFloat(String(parts[2]).replace(',', '.')) || cant;
+      const row = invoiceRowFromInsumo(ins, cant);
+      currentLines.push(row);
+      renderLines();
+      toast('📷 Insumo ' + row.name + (cant !== 1 ? (' ×' + cant) : ''));
+      return true;
+    }
+  }
+  let p = (products || []).find(x =>
     (x.empresa || EMPRESA_ATCB) === activeEmpresa &&
     normCodigoId(x.codigo) === code
   );
+  if (!p) p = findStockProductByCode(rawCode, activeEmpresa);
+  // Si no es stock, probar insumo aunque el código no empiece por iq/ii (por si normaliza distinto)
   if (!p) {
-    toast('No hay producto ' + code + ' en stock de esta empresa');
+    const ins2 = findInsumoByCode(rawCode);
+    if (ins2) {
+      const parts = payload.split(/[;\t,]/).map(x => x.trim()).filter(Boolean);
+      let cant = 1;
+      if (parts.length >= 2 && /^\d+(\.\d+)?$/.test(parts[1])) {
+        cant = parseFloat(String(parts[1]).replace(',', '.')) || 1;
+      }
+      const row = invoiceRowFromInsumo(ins2, cant);
+      currentLines.push(row);
+      renderLines();
+      toast('📷 Insumo ' + row.name + (cant !== 1 ? (' ×' + cant) : ''));
+      return true;
+    }
+    toast('No hay producto/insumo ' + (code || rawCode) + ' en esta empresa');
     return false;
   }
   if (activeEmpresa === EMPRESA_PERFUMES) {
@@ -7085,7 +7176,7 @@ async function openQrScanner(mode) {
     } else if (qrScanMode === 'proy_res') {
       hint.innerHTML = 'Escanea producto Atcb o pega <code>1-0001;5</code> para componentes del proyecto.';
     } else {
-      hint.innerHTML = 'Apunta al QR del producto. Formatos:<br>Atcb: <code>1-0001</code> o <code>1-0001;5</code><br>Perfumes: <code>2-0001;30</code> o <code>2-0001;30;2</code>';
+      hint.innerHTML = 'Apunta al QR del producto o insumo. Formatos:<br>Atcb: <code>1-0001</code> o <code>1-0001;5</code><br>Perfumes: <code>2-0001;30</code> · Insumos: <code>iq-0001</code> / <code>ii-0001;5</code>';
     }
   }
   modal.classList.add('open');
@@ -7415,13 +7506,26 @@ btnAddLine.onclick = () => {
     }
   }
   if (!p) p = findStockProductByCode(name, activeEmpresa);
+  let ins = null;
+  if (!p) ins = findInsumoByCode(name);
   if (p) {
     if (!document.getElementById('fCosto')?.value) costo = +p.compra || 0;
     if (!fPrecio.value) precio = +p.venta || 0;
     // Si escribió solo el código, usar nombre del producto
     if (normCodigoId(name) === normCodigoId(p.codigo)) name = p.name || name;
+  } else if (ins) {
+    if (!document.getElementById('fCosto')?.value) costo = +ins.precio || 0;
+    if (!fPrecio.value) precio = +ins.precio || 0;
+    name = ins.producto || name;
   }
-  const row = { name, cant, costo: costo || 0, precio: precio || 0, sub: 0, codigo: p ? (p.codigo || '') : '' };
+  const row = {
+    name,
+    cant,
+    costo: costo || 0,
+    precio: precio || 0,
+    sub: 0,
+    codigo: p ? (p.codigo || '') : (ins ? (normInsCodigo(ins.codigo) || ins.codigo || '') : '')
+  };
   row.sub = lineSub(row);
   currentLines.push(row);
   fProdSearch.value = ''; fCant.value = 1;
