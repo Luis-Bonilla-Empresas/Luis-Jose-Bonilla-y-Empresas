@@ -23,6 +23,7 @@
   - Stock        → productos de la empresa activa
   - Insumos/Lab  → solo Perfumes (data-emp)
   - Proyectos    → solo Atcb (cámaras / cotización obra)
+  - Bitácora     → solo Atcb (hoja de vida equipos / cadena de frío)
   - Clientes / Contab. / Archivo
 
   ESTADOS DE FACTURA/PROYECTO (tipo)
@@ -1880,6 +1881,162 @@ header #empresaSelect{
     <div class="bottom-spacer"></div>
   </section>
 
+
+  <!-- BITÁCORA EQUIPOS (solo AtcbOficial) — hoja de vida / cadena de frío -->
+  <section id="bitacora" class="view">
+    <details class="collapse" id="bitSummaryBox" open>
+      <summary>📓 Bitácora de equipos <span id="bitSummaryHint" class="hdr-money"></span></summary>
+      <div class="body money-summary">
+        <div class="money-summary-grid">
+          <div class="ms-item"><div class="label">Equipos</div><div id="bitCntEquipos" class="stat balance">0</div></div>
+          <div class="ms-item"><div class="label">Clientes con equipos</div><div id="bitCntClientes" class="stat balance">0</div></div>
+          <div class="ms-item"><div class="label">Asistencias</div><div id="bitCntAsist" class="stat balance">0</div></div>
+          <div class="ms-item"><div class="label">Lecturas</div><div id="bitCntLect" class="stat balance">0</div></div>
+        </div>
+        <p class="hint" style="margin:8px 0 0">Hoja de vida por cliente: equipos de refrigeración, asistencias y lecturas de parámetros. Aval técnico para cadena de frío (Colombia).</p>
+      </div>
+    </details>
+
+    <div class="card">
+      <div class="section-title" style="margin:0 0 8px">👤 Cliente / carnicería</div>
+      <select id="bitClienteSel" style="width:100%;margin-bottom:8px">
+        <option value="">— Seleccionar cliente —</option>
+      </select>
+      <div class="actions" style="grid-template-columns:1fr 1fr;gap:6px">
+        <button type="button" class="sm success" id="btnBitNewEq">➕ Equipo</button>
+        <button type="button" class="sm print" id="btnBitPdfCliente" title="PDF hoja de vida del cliente">🖨️ PDF cliente</button>
+      </div>
+    </div>
+
+    <!-- Formulario equipo -->
+    <div id="bitEqForm" class="edit-panel">
+      <div class="section-title" id="bitEqFormTitle">Nuevo equipo</div>
+      <div class="edit-actions actions">
+        <button class="success" type="button" id="btnBitSaveEq">💾 Guardar</button>
+        <button type="button" id="btnBitCancelEq" class="danger">✖️ Cancelar</button>
+      </div>
+      <input id="bitEqNombre" placeholder="Nombre del equipo (ej. Cuarto frío carnes)" style="margin-bottom:6px">
+      <select id="bitEqTipo" style="margin-bottom:6px;width:100%">
+        <option value="cuarto_frio">Cuarto frío</option>
+        <option value="gondola">Góndola</option>
+        <option value="congelador">Congelador</option>
+        <option value="vitrina">Vitrina refrigerada</option>
+        <option value="aire">Aire acondicionado</option>
+        <option value="camara">Cámara de conservación</option>
+        <option value="otro">Otro</option>
+      </select>
+      <div class="grid2" style="margin-bottom:6px">
+        <input id="bitEqMarca" placeholder="Marca">
+        <input id="bitEqModelo" placeholder="Modelo">
+      </div>
+      <div class="grid2" style="margin-bottom:6px">
+        <input id="bitEqSerie" placeholder="N° serie">
+        <input id="bitEqUbicacion" placeholder="Ubicación en el local">
+      </div>
+      <div class="grid2" style="margin-bottom:6px">
+        <input id="bitEqRefrigerante" placeholder="Refrigerante (R404A, R134a…)">
+        <input id="bitEqCapacidad" placeholder="Capacidad">
+      </div>
+      <div class="grid2" style="margin-bottom:6px">
+        <input id="bitEqVoltaje" placeholder="Voltaje">
+        <input id="bitEqAmperaje" placeholder="Amperaje nominal">
+      </div>
+      <input id="bitEqFechaInst" type="date" style="margin-bottom:6px;width:100%" title="Fecha instalación / puesta en marcha">
+      <textarea id="bitEqPiezas" placeholder="Piezas y materiales: compresor, evaporador, condensador, tubería, aislamiento, gases, programador…" style="margin-bottom:6px;min-height:72px"></textarea>
+      <textarea id="bitEqNotas" placeholder="Notas / observaciones del equipo" style="margin-bottom:6px;min-height:48px"></textarea>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:4px">
+        <input type="checkbox" id="bitEqActivo" checked> Equipo activo / en operación
+      </label>
+    </div>
+
+    <div class="card">
+      <div class="section-title" style="margin:0 0 8px">🧊 Equipos del cliente</div>
+      <div class="sticky-search">
+        <input id="bitEqSearch" placeholder="🔍 Buscar equipo, marca, serie…">
+      </div>
+      <div id="bitEqList"></div>
+    </div>
+
+    <!-- Detalle equipo seleccionado: asistencias + lecturas -->
+    <div id="bitDetalleBox" style="display:none">
+      <div class="card" style="border-color:var(--emp-border,var(--accent))">
+        <div class="section-title" style="margin:0 0 6px">📋 <span id="bitDetNombre">Equipo</span></div>
+        <div class="actions" style="grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px">
+          <button type="button" class="sm warn" id="btnBitEditEq">✏️ Editar</button>
+          <button type="button" class="sm print" id="btnBitPdfEq">🖨️ PDF equipo</button>
+          <button type="button" class="sm danger" id="btnBitDelEq">🗑️</button>
+        </div>
+        <div id="bitDetInfo" class="hint" style="margin-bottom:8px"></div>
+      </div>
+
+      <details class="collapse" id="bitAsistBox" open>
+        <summary>🔧 Asistencias y prevención</summary>
+        <div class="body">
+          <div class="actions" style="margin-bottom:8px">
+            <button type="button" class="sm success" id="btnBitNewAsist">➕ Asistencia</button>
+          </div>
+          <div id="bitAsistForm" class="edit-panel" style="margin-bottom:8px">
+            <div class="section-title" id="bitAsistFormTitle">Nueva asistencia</div>
+            <div class="edit-actions actions">
+              <button class="success" type="button" id="btnBitSaveAsist">💾 Guardar</button>
+              <button type="button" id="btnBitCancelAsist" class="danger">✖️ Cancelar</button>
+            </div>
+            <input id="bitAsistFecha" type="date" style="margin-bottom:6px;width:100%">
+            <select id="bitAsistTipo" style="margin-bottom:6px;width:100%">
+              <option value="mantenimiento">Mantenimiento preventivo</option>
+              <option value="reparacion">Reparación</option>
+              <option value="calibracion">Calibración</option>
+              <option value="reemplazo">Reemplazo de piezas</option>
+              <option value="inspeccion">Inspección / visita</option>
+              <option value="puesta_marcha">Puesta en marcha</option>
+            </select>
+            <textarea id="bitAsistDesc" placeholder="Descripción del trabajo realizado…" style="margin-bottom:6px;min-height:64px"></textarea>
+            <input id="bitAsistRepuestos" placeholder="Repuestos / materiales usados" style="margin-bottom:6px">
+            <div class="grid2" style="margin-bottom:6px">
+              <input id="bitAsistTecnico" placeholder="Técnico responsable">
+              <input id="bitAsistCosto" type="number" min="0" step="1" placeholder="Costo ($)">
+            </div>
+            <input id="bitAsistProxima" type="date" style="margin-bottom:6px;width:100%" title="Próxima asistencia programada">
+          </div>
+          <div id="bitAsistList"></div>
+        </div>
+      </details>
+
+      <details class="collapse" id="bitLectBox" open>
+        <summary>📊 Lecturas de parámetros</summary>
+        <div class="body">
+          <div class="actions" style="margin-bottom:8px">
+            <button type="button" class="sm success" id="btnBitNewLect">➕ Lectura</button>
+          </div>
+          <div id="bitLectForm" class="edit-panel" style="margin-bottom:8px">
+            <div class="section-title" id="bitLectFormTitle">Nueva lectura</div>
+            <div class="edit-actions actions">
+              <button class="success" type="button" id="btnBitSaveLect">💾 Guardar</button>
+              <button type="button" id="btnBitCancelLect" class="danger">✖️ Cancelar</button>
+            </div>
+            <input id="bitLectFecha" type="date" style="margin-bottom:6px;width:100%">
+            <div class="grid2" style="margin-bottom:6px">
+              <input id="bitLectTemp" type="number" step="0.1" placeholder="Temperatura °C">
+              <input id="bitLectAmp" type="number" step="0.01" placeholder="Amperaje A">
+            </div>
+            <div class="grid2" style="margin-bottom:6px">
+              <input id="bitLectPAlta" type="number" step="0.1" placeholder="Presión alta">
+              <input id="bitLectPBaja" type="number" step="0.1" placeholder="Presión baja">
+            </div>
+            <div class="grid2" style="margin-bottom:6px">
+              <input id="bitLectKwh" type="number" step="0.01" placeholder="Consumo kWh">
+              <input id="bitLectProg" placeholder="Programación / setpoint">
+            </div>
+            <textarea id="bitLectObs" placeholder="Observaciones de la lectura…" style="margin-bottom:6px;min-height:48px"></textarea>
+          </div>
+          <div id="bitLectList"></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="bottom-spacer"></div>
+  </section>
+
   <!-- GUARDADAS -->
   <section id="guardadas" class="view">
     <details class="collapse" id="guardadasMoneyBox" open>
@@ -2712,6 +2869,7 @@ header #empresaSelect{
   <button data-view="home" class="active">🏠<br>Inicio</button>
   <button data-view="factura">🧾<br>Factura</button>
   <button data-view="proyectos" data-emp="atcb">🧊<br>Proyectos</button>
+  <button data-view="bitacora" data-emp="atcb">📓<br>Bitácora</button>
   <button data-view="guardadas">📋<br>Guardadas</button>
   <button data-view="stock">📦<br>Stock</button>
   <button data-view="insumos" data-emp="perfumes">🧪<br>Insumos</button>
@@ -3509,7 +3667,12 @@ let clients = [];
 let proveedores = [];
 let invoices = [];
 let insumos = [];
-let nextProdId = 1, nextCliId = 1, nextProvId = 1, nextInvId = 1, nextNumero = 1, nextInsId = 1;
+let nextProdId = 1, nextCliId = 1, nextProvId = 1, nextInvId = 1, nextNumero = 1, nextInsId = 1, nextBitEqId = 1, nextBitAsistId = 1, nextBitLectId = 1;
+let bitacoraEquipos = [];
+let bitSelectedEqId = null;
+let bitEditingEqId = null;
+let bitEditingAsistId = null;
+let bitEditingLectId = null;
 
 /** Numeración facturas/proyectos: f1-#### (Atcb fact), P1-#### (Atcb proy), f2-#### (Perfumes) */
 function invCodigoPrefix(isProy, empresa) {
@@ -3904,7 +4067,8 @@ function payload() {
       return o;
     }),
     clients, proveedores, invoices, insumos,
-    counters: { nextProdId, nextCliId, nextProvId, nextInvId, nextNumero, nextInsId },
+    bitacoraEquipos: bitacoraEquipos || [],
+    counters: { nextProdId, nextCliId, nextProvId, nextInvId, nextNumero, nextInsId, nextBitEqId, nextBitAsistId, nextBitLectId },
     contabilidad: {
       cajas: {
         electronica: +contCajas.electronica || 0,
@@ -4172,6 +4336,61 @@ function loadFromObj(obj) {
     if (maxN + 1 > nextNumero) nextNumero = maxN + 1;
   } catch (e) {}
   nextInsId  = ctr.nextInsId  || (insumos.reduce((m,x)=>Math.max(m,x.id||0),0)+1);
+
+  // Bitácora equipos (AtcbOficial)
+  bitacoraEquipos = (obj.bitacoraEquipos || obj.bitacora || []).map(function (e) {
+    return {
+      id: +e.id || 0,
+      clienteId: +e.clienteId || 0,
+      nombre: e.nombre || '',
+      tipo: e.tipo || 'otro',
+      marca: e.marca || '',
+      modelo: e.modelo || '',
+      serie: e.serie || '',
+      ubicacion: e.ubicacion || '',
+      refrigerante: e.refrigerante || '',
+      capacidad: e.capacidad || '',
+      voltaje: e.voltaje || '',
+      amperajeNominal: e.amperajeNominal || e.amperaje || '',
+      piezas: e.piezas || '',
+      notas: e.notas || '',
+      fechaInstalacion: e.fechaInstalacion || e.fecha || '',
+      activo: e.activo !== false,
+      asistencias: Array.isArray(e.asistencias) ? e.asistencias.map(function (a) {
+        return {
+          id: +a.id || 0,
+          fecha: a.fecha || '',
+          tipo: a.tipo || 'mantenimiento',
+          descripcion: a.descripcion || '',
+          repuestos: a.repuestos || '',
+          tecnico: a.tecnico || '',
+          costo: +a.costo || 0,
+          proxima: a.proxima || ''
+        };
+      }) : [],
+      lecturas: Array.isArray(e.lecturas) ? e.lecturas.map(function (l) {
+        return {
+          id: +l.id || 0,
+          fecha: l.fecha || '',
+          temperatura: l.temperatura != null ? +l.temperatura : null,
+          presionAlta: l.presionAlta != null ? +l.presionAlta : null,
+          presionBaja: l.presionBaja != null ? +l.presionBaja : null,
+          amperaje: l.amperaje != null ? +l.amperaje : null,
+          consumoKwh: l.consumoKwh != null ? +l.consumoKwh : null,
+          programacion: l.programacion || '',
+          observaciones: l.observaciones || ''
+        };
+      }) : []
+    };
+  });
+  nextBitEqId = ctr.nextBitEqId || (bitacoraEquipos.reduce(function (m, x) { return Math.max(m, x.id || 0); }, 0) + 1);
+  nextBitAsistId = ctr.nextBitAsistId || (bitacoraEquipos.reduce(function (m, eq) {
+    return Math.max(m, (eq.asistencias || []).reduce(function (mm, a) { return Math.max(mm, a.id || 0); }, 0));
+  }, 0) + 1);
+  nextBitLectId = ctr.nextBitLectId || (bitacoraEquipos.reduce(function (m, eq) {
+    return Math.max(m, (eq.lecturas || []).reduce(function (mm, l) { return Math.max(mm, l.id || 0); }, 0));
+  }, 0) + 1);
+
   // Contabilidad personal (única / compartida)
   const ct = obj.contabilidad || {};
   contCajas = {
@@ -4562,6 +4781,9 @@ function show(id) {
   }
   if (id === 'proyectos') {
     /* mantener apartados como el usuario los dejó */
+  }
+  if (id === 'bitacora') {
+    try { renderBitacora(); } catch (eBit) { console.warn(eBit); }
   }
 }
 document.querySelectorAll('nav button').forEach(b => { b.onclick = () => show(b.dataset.view); });
@@ -9493,11 +9715,14 @@ document.getElementById('btnClearAll').onclick = async () => {
   proveedores = [];
   invoices = [];
   insumos = [];
+  bitacoraEquipos = [];
+  bitSelectedEqId = null;
+  bitEditingEqId = null;
   contMovimientos = [];
   archivedYears = [];
   contCajas = { electronica: 0, fisica: 0, inversiones: 0, lastElectronica: '', lastFisica: '', lastInversiones: '' };
   contNextId = 1;
-  nextProdId = 1; nextCliId = 1; nextProvId = 1; nextInvId = 1; nextNumero = 1; nextInsId = 1;
+  nextProdId = 1; nextCliId = 1; nextProvId = 1; nextInvId = 1; nextNumero = 1; nextInsId = 1; nextBitEqId = 1; nextBitAsistId = 1; nextBitLectId = 1;
   editingInvId = null; editingProdId = null; contEditingId = null;
   // defaults empresas / lab
   settings = settings || {};
@@ -13001,6 +13226,723 @@ function bindDropdownPositioning() {
 }
 try { bindDropdownPositioning(); } catch (e) {}
 
+
+
+
+/* ============================================================
+   BITÁCORA DE EQUIPOS (solo AtcbOficial)
+   Hoja de vida por cliente: equipos, asistencias, lecturas, PDF
+   ============================================================ */
+var BIT_TIPO_LABEL = {
+  cuarto_frio: 'Cuarto frío',
+  gondola: 'Góndola',
+  congelador: 'Congelador',
+  vitrina: 'Vitrina refrigerada',
+  aire: 'Aire acondicionado',
+  camara: 'Cámara de conservación',
+  otro: 'Otro'
+};
+var BIT_ASIST_LABEL = {
+  mantenimiento: 'Mantenimiento preventivo',
+  reparacion: 'Reparación',
+  calibracion: 'Calibración',
+  reemplazo: 'Reemplazo de piezas',
+  inspeccion: 'Inspección / visita',
+  puesta_marcha: 'Puesta en marcha'
+};
+
+function bitTipoLabel(t) { return BIT_TIPO_LABEL[t] || t || 'Equipo'; }
+function bitAsistLabel(t) { return BIT_ASIST_LABEL[t] || t || 'Asistencia'; }
+
+function bitClienteId() {
+  var sel = document.getElementById('bitClienteSel');
+  return sel ? (+sel.value || 0) : 0;
+}
+
+function bitGetEq(id) {
+  return (bitacoraEquipos || []).find(function (e) { return +e.id === +id; }) || null;
+}
+
+function bitFillClienteSelect() {
+  var sel = document.getElementById('bitClienteSel');
+  if (!sel) return;
+  var prev = sel.value;
+  var list = (clients || []).slice().sort(function (a, b) {
+    return String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es');
+  });
+  sel.innerHTML = '<option value="">— Seleccionar cliente —</option>' +
+    list.map(function (c) {
+      return '<option value="' + c.id + '">' + escapeHtml(c.nombre || ('Cliente #' + c.id)) +
+        (c.documento ? (' · ' + escapeHtml(c.documento)) : '') + '</option>';
+    }).join('');
+  if (prev) sel.value = prev;
+}
+
+function bitUpdateSummary() {
+  var eqs = bitacoraEquipos || [];
+  var cid = bitClienteId();
+  var filtered = cid ? eqs.filter(function (e) { return +e.clienteId === +cid; }) : eqs;
+  var cliSet = {};
+  eqs.forEach(function (e) { if (e.clienteId) cliSet[e.clienteId] = 1; });
+  var nAsist = 0, nLect = 0;
+  filtered.forEach(function (e) {
+    nAsist += (e.asistencias || []).length;
+    nLect += (e.lecturas || []).length;
+  });
+  var el;
+  el = document.getElementById('bitCntEquipos'); if (el) el.textContent = String(filtered.length);
+  el = document.getElementById('bitCntClientes'); if (el) el.textContent = String(Object.keys(cliSet).length);
+  el = document.getElementById('bitCntAsist'); if (el) el.textContent = String(nAsist);
+  el = document.getElementById('bitCntLect'); if (el) el.textContent = String(nLect);
+  el = document.getElementById('bitSummaryHint');
+  if (el) el.textContent = filtered.length ? (filtered.length + ' equipo(s)') : '';
+}
+
+function renderBitacora() {
+  bitFillClienteSelect();
+  bitUpdateSummary();
+  renderBitEqList();
+  if (bitSelectedEqId) {
+    var eq = bitGetEq(bitSelectedEqId);
+    if (eq && (!bitClienteId() || +eq.clienteId === +bitClienteId())) {
+      showBitDetalle(bitSelectedEqId);
+    } else {
+      hideBitDetalle();
+    }
+  } else {
+    hideBitDetalle();
+  }
+}
+
+function renderBitEqList() {
+  var el = document.getElementById('bitEqList');
+  if (!el) return;
+  var cid = bitClienteId();
+  var q = ((document.getElementById('bitEqSearch') || {}).value || '').toLowerCase().trim();
+  if (!cid) {
+    el.innerHTML = '<div class="empty">Selecciona un cliente para ver sus equipos</div>';
+    return;
+  }
+  var list = (bitacoraEquipos || []).filter(function (e) {
+    if (+e.clienteId !== +cid) return false;
+    if (!q) return true;
+    var blob = [e.nombre, e.marca, e.modelo, e.serie, e.tipo, e.ubicacion, e.refrigerante].join(' ').toLowerCase();
+    return blob.indexOf(q) >= 0;
+  });
+  if (!list.length) {
+    el.innerHTML = '<div class="empty">Sin equipos. Pulsa ➕ Equipo</div>';
+    return;
+  }
+  el.innerHTML = list.map(function (e) {
+    var nA = (e.asistencias || []).length;
+    var nL = (e.lecturas || []).length;
+    var lastA = (e.asistencias || []).slice().sort(function (a, b) { return String(b.fecha).localeCompare(String(a.fecha)); })[0];
+    var active = +e.id === +bitSelectedEqId ? ' style="border-color:var(--emp,var(--accent));box-shadow:0 0 12px var(--emp-soft,rgba(77,163,255,.35))"' : '';
+    return '<div class="list-card" data-bit-eq="' + e.id + '"' + active + ' onclick="selectBitEq(' + e.id + ')">' +
+      '<div class="title">' + escapeHtml(e.nombre || 'Equipo') +
+        (e.activo === false ? ' <span class="chip" style="background:#3a2020;color:var(--red)">Inactivo</span>' : '') +
+      '</div>' +
+      '<div class="line">' + escapeHtml(bitTipoLabel(e.tipo)) +
+        (e.marca ? (' · ' + escapeHtml(e.marca)) : '') +
+        (e.modelo ? (' ' + escapeHtml(e.modelo)) : '') +
+      '</div>' +
+      (e.serie ? ('<div class="line">Serie: <strong>' + escapeHtml(e.serie) + '</strong></div>') : '') +
+      (e.ubicacion ? ('<div class="line">📍 ' + escapeHtml(e.ubicacion) + '</div>') : '') +
+      '<div class="line">🔧 ' + nA + ' asist. · 📊 ' + nL + ' lect.' +
+        (lastA && lastA.fecha ? (' · Última: ' + escapeHtml(lastA.fecha)) : '') +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function selectBitEq(id) {
+  bitSelectedEqId = +id;
+  renderBitEqList();
+  showBitDetalle(id);
+}
+
+function hideBitDetalle() {
+  var box = document.getElementById('bitDetalleBox');
+  if (box) box.style.display = 'none';
+  bitSelectedEqId = null;
+}
+
+function showBitDetalle(id) {
+  var eq = bitGetEq(id);
+  var box = document.getElementById('bitDetalleBox');
+  if (!eq || !box) { hideBitDetalle(); return; }
+  bitSelectedEqId = +id;
+  box.style.display = '';
+  var nm = document.getElementById('bitDetNombre');
+  if (nm) nm.textContent = eq.nombre || 'Equipo';
+  var info = document.getElementById('bitDetInfo');
+  if (info) {
+    var parts = [];
+    parts.push('<strong>' + escapeHtml(bitTipoLabel(eq.tipo)) + '</strong>');
+    if (eq.marca || eq.modelo) parts.push(escapeHtml([eq.marca, eq.modelo].filter(Boolean).join(' ')));
+    if (eq.serie) parts.push('Serie ' + escapeHtml(eq.serie));
+    if (eq.refrigerante) parts.push('Gas ' + escapeHtml(eq.refrigerante));
+    if (eq.capacidad) parts.push(escapeHtml(eq.capacidad));
+    if (eq.voltaje) parts.push(escapeHtml(eq.voltaje));
+    if (eq.amperajeNominal) parts.push(escapeHtml(eq.amperajeNominal) + ' A');
+    if (eq.ubicacion) parts.push('📍 ' + escapeHtml(eq.ubicacion));
+    if (eq.fechaInstalacion) parts.push('Inst. ' + escapeHtml(eq.fechaInstalacion));
+    info.innerHTML = parts.join(' · ');
+  }
+  renderBitAsistList();
+  renderBitLectList();
+}
+
+function openBitEqForm(isNew) {
+  var cid = bitClienteId();
+  if (!cid) return toast('Selecciona un cliente primero');
+  var panel = document.getElementById('bitEqForm');
+  if (!panel) return;
+  panel.classList.add('open');
+  if (isNew) {
+    bitEditingEqId = null;
+    document.getElementById('bitEqFormTitle').textContent = 'Nuevo equipo';
+    document.getElementById('bitEqNombre').value = '';
+    document.getElementById('bitEqTipo').value = 'cuarto_frio';
+    document.getElementById('bitEqMarca').value = '';
+    document.getElementById('bitEqModelo').value = '';
+    document.getElementById('bitEqSerie').value = '';
+    document.getElementById('bitEqUbicacion').value = '';
+    document.getElementById('bitEqRefrigerante').value = '';
+    document.getElementById('bitEqCapacidad').value = '';
+    document.getElementById('bitEqVoltaje').value = '';
+    document.getElementById('bitEqAmperaje').value = '';
+    document.getElementById('bitEqFechaInst').value = '';
+    document.getElementById('bitEqPiezas').value = '';
+    document.getElementById('bitEqNotas').value = '';
+    document.getElementById('bitEqActivo').checked = true;
+  }
+  try { panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+}
+
+function editBitEq(id) {
+  var eq = bitGetEq(id || bitSelectedEqId);
+  if (!eq) return;
+  bitEditingEqId = +eq.id;
+  var panel = document.getElementById('bitEqForm');
+  if (!panel) return;
+  panel.classList.add('open');
+  document.getElementById('bitEqFormTitle').textContent = '✏️ Editar equipo';
+  document.getElementById('bitEqNombre').value = eq.nombre || '';
+  document.getElementById('bitEqTipo').value = eq.tipo || 'otro';
+  document.getElementById('bitEqMarca').value = eq.marca || '';
+  document.getElementById('bitEqModelo').value = eq.modelo || '';
+  document.getElementById('bitEqSerie').value = eq.serie || '';
+  document.getElementById('bitEqUbicacion').value = eq.ubicacion || '';
+  document.getElementById('bitEqRefrigerante').value = eq.refrigerante || '';
+  document.getElementById('bitEqCapacidad').value = eq.capacidad || '';
+  document.getElementById('bitEqVoltaje').value = eq.voltaje || '';
+  document.getElementById('bitEqAmperaje').value = eq.amperajeNominal || '';
+  document.getElementById('bitEqFechaInst').value = eq.fechaInstalacion || '';
+  document.getElementById('bitEqPiezas').value = eq.piezas || '';
+  document.getElementById('bitEqNotas').value = eq.notas || '';
+  document.getElementById('bitEqActivo').checked = eq.activo !== false;
+  try { panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+}
+
+function closeBitEqForm() {
+  bitEditingEqId = null;
+  var panel = document.getElementById('bitEqForm');
+  if (panel) panel.classList.remove('open');
+}
+
+async function saveBitEq() {
+  var cid = bitClienteId();
+  if (!cid) return toast('Selecciona un cliente');
+  var nombre = (document.getElementById('bitEqNombre').value || '').trim();
+  if (!nombre) return toast('Nombre del equipo requerido');
+  var obj = {
+    id: bitEditingEqId != null ? +bitEditingEqId : nextBitEqId++,
+    clienteId: +cid,
+    nombre: nombre,
+    tipo: document.getElementById('bitEqTipo').value || 'otro',
+    marca: (document.getElementById('bitEqMarca').value || '').trim(),
+    modelo: (document.getElementById('bitEqModelo').value || '').trim(),
+    serie: (document.getElementById('bitEqSerie').value || '').trim(),
+    ubicacion: (document.getElementById('bitEqUbicacion').value || '').trim(),
+    refrigerante: (document.getElementById('bitEqRefrigerante').value || '').trim(),
+    capacidad: (document.getElementById('bitEqCapacidad').value || '').trim(),
+    voltaje: (document.getElementById('bitEqVoltaje').value || '').trim(),
+    amperajeNominal: (document.getElementById('bitEqAmperaje').value || '').trim(),
+    piezas: (document.getElementById('bitEqPiezas').value || '').trim(),
+    notas: (document.getElementById('bitEqNotas').value || '').trim(),
+    fechaInstalacion: document.getElementById('bitEqFechaInst').value || '',
+    activo: !!document.getElementById('bitEqActivo').checked,
+    asistencias: [],
+    lecturas: []
+  };
+  if (bitEditingEqId != null) {
+    var i = bitacoraEquipos.findIndex(function (e) { return +e.id === +bitEditingEqId; });
+    if (i >= 0) {
+      obj.asistencias = bitacoraEquipos[i].asistencias || [];
+      obj.lecturas = bitacoraEquipos[i].lecturas || [];
+      bitacoraEquipos[i] = obj;
+    } else {
+      bitacoraEquipos.push(obj);
+    }
+  } else {
+    bitacoraEquipos.push(obj);
+  }
+  closeBitEqForm();
+  bitSelectedEqId = obj.id;
+  try { await autoSave(); } catch (e) {}
+  renderBitacora();
+  toast('Equipo guardado');
+  try { flashCard('#bitEqList .list-card[data-bit-eq="' + obj.id + '"]'); } catch (e2) {}
+}
+
+async function delBitEq(id) {
+  id = id || bitSelectedEqId;
+  var eq = bitGetEq(id);
+  if (!eq) return;
+  if (!confirm('¿Eliminar equipo "' + (eq.nombre || '') + '" y toda su bitácora?')) return;
+  bitacoraEquipos = (bitacoraEquipos || []).filter(function (e) { return +e.id !== +id; });
+  if (+bitSelectedEqId === +id) hideBitDetalle();
+  try { await autoSave(); } catch (e) {}
+  renderBitacora();
+  toast('Equipo eliminado');
+}
+
+/* --- Asistencias --- */
+function renderBitAsistList() {
+  var el = document.getElementById('bitAsistList');
+  if (!el) return;
+  var eq = bitGetEq(bitSelectedEqId);
+  if (!eq) { el.innerHTML = ''; return; }
+  var list = (eq.asistencias || []).slice().sort(function (a, b) {
+    return String(b.fecha || '').localeCompare(String(a.fecha || ''));
+  });
+  if (!list.length) {
+    el.innerHTML = '<div class="empty">Sin asistencias registradas</div>';
+    return;
+  }
+  el.innerHTML = list.map(function (a) {
+    return '<div class="list-card">' +
+      '<div class="title">' + escapeHtml(bitAsistLabel(a.tipo)) +
+        (a.fecha ? (' · ' + escapeHtml(a.fecha)) : '') + '</div>' +
+      (a.descripcion ? ('<div class="line">' + escapeHtml(a.descripcion) + '</div>') : '') +
+      (a.repuestos ? ('<div class="line">🔩 ' + escapeHtml(a.repuestos) + '</div>') : '') +
+      (a.tecnico ? ('<div class="line">👷 ' + escapeHtml(a.tecnico) + '</div>') : '') +
+      (a.costo ? ('<div class="line">💰 $ ' + formatMoneyInput(a.costo) + '</div>') : '') +
+      (a.proxima ? ('<div class="line">📅 Próxima: ' + escapeHtml(a.proxima) + '</div>') : '') +
+      '<div class="row-actions" style="margin-top:6px">' +
+        '<button type="button" class="sm warn" onclick="editBitAsist(' + a.id + ')">✏️</button>' +
+        '<button type="button" class="sm danger" onclick="delBitAsist(' + a.id + ')">🗑️</button>' +
+      '</div></div>';
+  }).join('');
+}
+
+function openBitAsistForm(isNew) {
+  if (!bitGetEq(bitSelectedEqId)) return toast('Selecciona un equipo');
+  var panel = document.getElementById('bitAsistForm');
+  if (!panel) return;
+  panel.classList.add('open');
+  if (isNew) {
+    bitEditingAsistId = null;
+    document.getElementById('bitAsistFormTitle').textContent = 'Nueva asistencia';
+    document.getElementById('bitAsistFecha').value = (typeof today === 'function' ? today() : new Date().toISOString().slice(0, 10));
+    document.getElementById('bitAsistTipo').value = 'mantenimiento';
+    document.getElementById('bitAsistDesc').value = '';
+    document.getElementById('bitAsistRepuestos').value = '';
+    document.getElementById('bitAsistTecnico').value = '';
+    document.getElementById('bitAsistCosto').value = '';
+    document.getElementById('bitAsistProxima').value = '';
+  }
+}
+
+function editBitAsist(id) {
+  var eq = bitGetEq(bitSelectedEqId);
+  if (!eq) return;
+  var a = (eq.asistencias || []).find(function (x) { return +x.id === +id; });
+  if (!a) return;
+  bitEditingAsistId = +id;
+  var panel = document.getElementById('bitAsistForm');
+  if (!panel) return;
+  panel.classList.add('open');
+  document.getElementById('bitAsistFormTitle').textContent = '✏️ Editar asistencia';
+  document.getElementById('bitAsistFecha').value = a.fecha || '';
+  document.getElementById('bitAsistTipo').value = a.tipo || 'mantenimiento';
+  document.getElementById('bitAsistDesc').value = a.descripcion || '';
+  document.getElementById('bitAsistRepuestos').value = a.repuestos || '';
+  document.getElementById('bitAsistTecnico').value = a.tecnico || '';
+  document.getElementById('bitAsistCosto').value = a.costo || '';
+  document.getElementById('bitAsistProxima').value = a.proxima || '';
+}
+
+function closeBitAsistForm() {
+  bitEditingAsistId = null;
+  var panel = document.getElementById('bitAsistForm');
+  if (panel) panel.classList.remove('open');
+}
+
+async function saveBitAsist() {
+  var eq = bitGetEq(bitSelectedEqId);
+  if (!eq) return toast('Sin equipo');
+  var row = {
+    id: bitEditingAsistId != null ? +bitEditingAsistId : nextBitAsistId++,
+    fecha: document.getElementById('bitAsistFecha').value || '',
+    tipo: document.getElementById('bitAsistTipo').value || 'mantenimiento',
+    descripcion: (document.getElementById('bitAsistDesc').value || '').trim(),
+    repuestos: (document.getElementById('bitAsistRepuestos').value || '').trim(),
+    tecnico: (document.getElementById('bitAsistTecnico').value || '').trim(),
+    costo: parseFloat(document.getElementById('bitAsistCosto').value) || 0,
+    proxima: document.getElementById('bitAsistProxima').value || ''
+  };
+  if (!eq.asistencias) eq.asistencias = [];
+  if (bitEditingAsistId != null) {
+    var i = eq.asistencias.findIndex(function (x) { return +x.id === +bitEditingAsistId; });
+    if (i >= 0) eq.asistencias[i] = row;
+    else eq.asistencias.push(row);
+  } else {
+    eq.asistencias.push(row);
+  }
+  closeBitAsistForm();
+  try { await autoSave(); } catch (e) {}
+  renderBitAsistList();
+  bitUpdateSummary();
+  renderBitEqList();
+  toast('Asistencia guardada');
+}
+
+async function delBitAsist(id) {
+  var eq = bitGetEq(bitSelectedEqId);
+  if (!eq) return;
+  if (!confirm('¿Eliminar esta asistencia?')) return;
+  eq.asistencias = (eq.asistencias || []).filter(function (x) { return +x.id !== +id; });
+  try { await autoSave(); } catch (e) {}
+  renderBitAsistList();
+  bitUpdateSummary();
+  renderBitEqList();
+  toast('Asistencia eliminada');
+}
+
+/* --- Lecturas --- */
+function renderBitLectList() {
+  var el = document.getElementById('bitLectList');
+  if (!el) return;
+  var eq = bitGetEq(bitSelectedEqId);
+  if (!eq) { el.innerHTML = ''; return; }
+  var list = (eq.lecturas || []).slice().sort(function (a, b) {
+    return String(b.fecha || '').localeCompare(String(a.fecha || ''));
+  });
+  if (!list.length) {
+    el.innerHTML = '<div class="empty">Sin lecturas registradas</div>';
+    return;
+  }
+  el.innerHTML = list.map(function (l) {
+    var params = [];
+    if (l.temperatura != null && l.temperatura !== '') params.push('🌡 ' + l.temperatura + ' °C');
+    if (l.amperaje != null && l.amperaje !== '') params.push('⚡ ' + l.amperaje + ' A');
+    if (l.presionAlta != null && l.presionAlta !== '') params.push('P↑ ' + l.presionAlta);
+    if (l.presionBaja != null && l.presionBaja !== '') params.push('P↓ ' + l.presionBaja);
+    if (l.consumoKwh != null && l.consumoKwh !== '') params.push(l.consumoKwh + ' kWh');
+    if (l.programacion) params.push('Prog: ' + l.programacion);
+    return '<div class="list-card">' +
+      '<div class="title">📊 ' + escapeHtml(l.fecha || 'Sin fecha') + '</div>' +
+      (params.length ? ('<div class="line">' + escapeHtml(params.join(' · ')) + '</div>') : '') +
+      (l.observaciones ? ('<div class="line">' + escapeHtml(l.observaciones) + '</div>') : '') +
+      '<div class="row-actions" style="margin-top:6px">' +
+        '<button type="button" class="sm warn" onclick="editBitLect(' + l.id + ')">✏️</button>' +
+        '<button type="button" class="sm danger" onclick="delBitLect(' + l.id + ')">🗑️</button>' +
+      '</div></div>';
+  }).join('');
+}
+
+function openBitLectForm(isNew) {
+  if (!bitGetEq(bitSelectedEqId)) return toast('Selecciona un equipo');
+  var panel = document.getElementById('bitLectForm');
+  if (!panel) return;
+  panel.classList.add('open');
+  if (isNew) {
+    bitEditingLectId = null;
+    document.getElementById('bitLectFormTitle').textContent = 'Nueva lectura';
+    document.getElementById('bitLectFecha').value = (typeof today === 'function' ? today() : new Date().toISOString().slice(0, 10));
+    document.getElementById('bitLectTemp').value = '';
+    document.getElementById('bitLectAmp').value = '';
+    document.getElementById('bitLectPAlta').value = '';
+    document.getElementById('bitLectPBaja').value = '';
+    document.getElementById('bitLectKwh').value = '';
+    document.getElementById('bitLectProg').value = '';
+    document.getElementById('bitLectObs').value = '';
+  }
+}
+
+function editBitLect(id) {
+  var eq = bitGetEq(bitSelectedEqId);
+  if (!eq) return;
+  var l = (eq.lecturas || []).find(function (x) { return +x.id === +id; });
+  if (!l) return;
+  bitEditingLectId = +id;
+  var panel = document.getElementById('bitLectForm');
+  if (!panel) return;
+  panel.classList.add('open');
+  document.getElementById('bitLectFormTitle').textContent = '✏️ Editar lectura';
+  document.getElementById('bitLectFecha').value = l.fecha || '';
+  document.getElementById('bitLectTemp').value = l.temperatura != null ? l.temperatura : '';
+  document.getElementById('bitLectAmp').value = l.amperaje != null ? l.amperaje : '';
+  document.getElementById('bitLectPAlta').value = l.presionAlta != null ? l.presionAlta : '';
+  document.getElementById('bitLectPBaja').value = l.presionBaja != null ? l.presionBaja : '';
+  document.getElementById('bitLectKwh').value = l.consumoKwh != null ? l.consumoKwh : '';
+  document.getElementById('bitLectProg').value = l.programacion || '';
+  document.getElementById('bitLectObs').value = l.observaciones || '';
+}
+
+function closeBitLectForm() {
+  bitEditingLectId = null;
+  var panel = document.getElementById('bitLectForm');
+  if (panel) panel.classList.remove('open');
+}
+
+async function saveBitLect() {
+  var eq = bitGetEq(bitSelectedEqId);
+  if (!eq) return toast('Sin equipo');
+  function numOrNull(id) {
+    var v = (document.getElementById(id) || {}).value;
+    if (v === '' || v == null) return null;
+    var n = parseFloat(v);
+    return isNaN(n) ? null : n;
+  }
+  var row = {
+    id: bitEditingLectId != null ? +bitEditingLectId : nextBitLectId++,
+    fecha: document.getElementById('bitLectFecha').value || '',
+    temperatura: numOrNull('bitLectTemp'),
+    amperaje: numOrNull('bitLectAmp'),
+    presionAlta: numOrNull('bitLectPAlta'),
+    presionBaja: numOrNull('bitLectPBaja'),
+    consumoKwh: numOrNull('bitLectKwh'),
+    programacion: (document.getElementById('bitLectProg').value || '').trim(),
+    observaciones: (document.getElementById('bitLectObs').value || '').trim()
+  };
+  if (!eq.lecturas) eq.lecturas = [];
+  if (bitEditingLectId != null) {
+    var i = eq.lecturas.findIndex(function (x) { return +x.id === +bitEditingLectId; });
+    if (i >= 0) eq.lecturas[i] = row;
+    else eq.lecturas.push(row);
+  } else {
+    eq.lecturas.push(row);
+  }
+  closeBitLectForm();
+  try { await autoSave(); } catch (e) {}
+  renderBitLectList();
+  bitUpdateSummary();
+  renderBitEqList();
+  toast('Lectura guardada');
+}
+
+async function delBitLect(id) {
+  var eq = bitGetEq(bitSelectedEqId);
+  if (!eq) return;
+  if (!confirm('¿Eliminar esta lectura?')) return;
+  eq.lecturas = (eq.lecturas || []).filter(function (x) { return +x.id !== +id; });
+  try { await autoSave(); } catch (e) {}
+  renderBitLectList();
+  bitUpdateSummary();
+  renderBitEqList();
+  toast('Lectura eliminada');
+}
+
+/* --- PDF --- */
+function bitFindCliente(id) {
+  return (clients || []).find(function (c) { return +c.id === +id; }) || null;
+}
+
+function buildBitacoraPrintHtml(opts) {
+  opts = opts || {};
+  var emp = empCfg(EMPRESA_ATCB);
+  var cli = opts.cliente || null;
+  var eqs = opts.equipos || [];
+  var stamp = new Date().toLocaleString('es-CO', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit'
+  });
+  var title = opts.titulo || 'HOJA DE VIDA DE EQUIPOS DE REFRIGERACIÓN';
+  var css = 'body{font-family:system-ui,Segoe UI,Roboto,sans-serif;color:#111;margin:0;padding:16px;font-size:12px}' +
+    'h1{font-size:16px;margin:0 0 4px}h2{font-size:13px;margin:16px 0 6px;border-bottom:1px solid #ccc;padding-bottom:3px}' +
+    '.muted{color:#555;font-size:11px}.box{border:1px solid #ccc;border-radius:6px;padding:10px;margin:8px 0}' +
+    'table{width:100%;border-collapse:collapse;margin:6px 0;font-size:11px}' +
+    'th,td{border:1px solid #ddd;padding:4px 6px;text-align:left;vertical-align:top}' +
+    'th{background:#f0f4f8}.hdr{display:flex;justify-content:space-between;gap:12px;margin-bottom:12px}' +
+    '.badge{display:inline-block;background:#e8f0fe;color:#1a3a5c;padding:2px 8px;border-radius:99px;font-size:10px;font-weight:700}' +
+    '@media print{body{padding:8px}.no-print{display:none!important}}';
+  var head = '<div class="hdr"><div>' +
+    '<h1>' + escapeHtml(emp.label || 'AtcbOficial') + '</h1>' +
+    '<div class="muted">' + escapeHtml(emp.tagline || 'Refrigeración Comercial Industrial') + '</div>' +
+    (emp.nit ? ('<div class="muted">NIT ' + escapeHtml(emp.nit) + '</div>') : '') +
+    (emp.tel ? ('<div class="muted">Tel. ' + escapeHtml(emp.tel) + '</div>') : '') +
+    '</div><div style="text-align:right"><div class="badge">BITÁCORA TÉCNICA</div>' +
+    '<div class="muted" style="margin-top:6px">Generado: ' + escapeHtml(stamp) + '</div></div></div>';
+  var cliBlock = '';
+  if (cli) {
+    cliBlock = '<div class="box"><strong>Cliente / establecimiento</strong><br>' +
+      escapeHtml(cli.nombre || '') +
+      (cli.documento ? (' · Doc. ' + escapeHtml(cli.documento)) : '') +
+      (cli.telefono ? (' · Tel. ' + escapeHtml(cli.telefono)) : '') +
+      (cli.direccion ? ('<br>📍 ' + escapeHtml(cli.direccion)) : '') +
+      (cli.obs ? ('<br><span class="muted">' + escapeHtml(cli.obs) + '</span>') : '') +
+      '</div>';
+  }
+  var body = '';
+  eqs.forEach(function (eq, idx) {
+    body += '<h2>' + (idx + 1) + '. ' + escapeHtml(eq.nombre || 'Equipo') +
+      ' <span class="muted">(' + escapeHtml(bitTipoLabel(eq.tipo)) + ')</span></h2>';
+    body += '<div class="box">';
+    body += '<table><tbody>';
+    function row(k, v) {
+      if (v == null || v === '') return;
+      body += '<tr><th style="width:28%">' + k + '</th><td>' + escapeHtml(String(v)) + '</td></tr>';
+    }
+    row('Marca / modelo', [eq.marca, eq.modelo].filter(Boolean).join(' '));
+    row('N° serie', eq.serie);
+    row('Ubicación', eq.ubicacion);
+    row('Refrigerante', eq.refrigerante);
+    row('Capacidad', eq.capacidad);
+    row('Voltaje', eq.voltaje);
+    row('Amperaje nominal', eq.amperajeNominal);
+    row('Fecha instalación', eq.fechaInstalacion);
+    row('Estado', eq.activo === false ? 'Inactivo' : 'Activo / en operación');
+    row('Piezas y materiales', eq.piezas);
+    row('Notas', eq.notas);
+    body += '</tbody></table></div>';
+
+    var asist = (eq.asistencias || []).slice().sort(function (a, b) {
+      return String(b.fecha || '').localeCompare(String(a.fecha || ''));
+    });
+    body += '<h2 style="font-size:12px">Asistencias y programas de prevención</h2>';
+    if (!asist.length) {
+      body += '<p class="muted">Sin asistencias registradas.</p>';
+    } else {
+      body += '<table><thead><tr><th>Fecha</th><th>Tipo</th><th>Descripción</th><th>Repuestos</th><th>Técnico</th><th>Costo</th><th>Próxima</th></tr></thead><tbody>';
+      asist.forEach(function (a) {
+        body += '<tr>' +
+          '<td>' + escapeHtml(a.fecha || '') + '</td>' +
+          '<td>' + escapeHtml(bitAsistLabel(a.tipo)) + '</td>' +
+          '<td>' + escapeHtml(a.descripcion || '') + '</td>' +
+          '<td>' + escapeHtml(a.repuestos || '') + '</td>' +
+          '<td>' + escapeHtml(a.tecnico || '') + '</td>' +
+          '<td>' + (a.costo ? ('$ ' + formatMoneyInput(a.costo)) : '') + '</td>' +
+          '<td>' + escapeHtml(a.proxima || '') + '</td></tr>';
+      });
+      body += '</tbody></table>';
+    }
+
+    var lect = (eq.lecturas || []).slice().sort(function (a, b) {
+      return String(b.fecha || '').localeCompare(String(a.fecha || ''));
+    });
+    body += '<h2 style="font-size:12px">Control y lectura de parámetros</h2>';
+    if (!lect.length) {
+      body += '<p class="muted">Sin lecturas registradas.</p>';
+    } else {
+      body += '<table><thead><tr><th>Fecha</th><th>Temp °C</th><th>Amp</th><th>P alta</th><th>P baja</th><th>kWh</th><th>Programación</th><th>Obs.</th></tr></thead><tbody>';
+      lect.forEach(function (l) {
+        body += '<tr>' +
+          '<td>' + escapeHtml(l.fecha || '') + '</td>' +
+          '<td>' + (l.temperatura != null ? escapeHtml(String(l.temperatura)) : '') + '</td>' +
+          '<td>' + (l.amperaje != null ? escapeHtml(String(l.amperaje)) : '') + '</td>' +
+          '<td>' + (l.presionAlta != null ? escapeHtml(String(l.presionAlta)) : '') + '</td>' +
+          '<td>' + (l.presionBaja != null ? escapeHtml(String(l.presionBaja)) : '') + '</td>' +
+          '<td>' + (l.consumoKwh != null ? escapeHtml(String(l.consumoKwh)) : '') + '</td>' +
+          '<td>' + escapeHtml(l.programacion || '') + '</td>' +
+          '<td>' + escapeHtml(l.observaciones || '') + '</td></tr>';
+      });
+      body += '</tbody></table>';
+    }
+  });
+
+  var footer = '<div style="margin-top:24px;border-top:1px solid #ccc;padding-top:10px;font-size:11px">' +
+    '<p>El presente documento constituye la <strong>hoja de vida técnica</strong> de los equipos de refrigeración del establecimiento, ' +
+    'con registro de asistencias, mantenimientos y lecturas de parámetros de operación, en apoyo al monitoreo de la ' +
+    '<strong>cadena de frío</strong> y a las obligaciones sanitarias aplicables en Colombia.</p>' +
+    '<p class="muted">Técnico / responsable: ' + escapeHtml(emp.name || emp.label || 'Luis Jose Bonilla') +
+    (emp.tel ? (' · ' + escapeHtml(emp.tel)) : '') + '</p>' +
+    '<div style="margin-top:28px;display:flex;justify-content:space-between;gap:24px">' +
+    '<div style="flex:1;text-align:center;border-top:1px solid #333;padding-top:6px">Firma técnico</div>' +
+    '<div style="flex:1;text-align:center;border-top:1px solid #333;padding-top:6px">Firma / sello establecimiento</div>' +
+    '</div></div>';
+
+  return '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>' +
+    escapeHtml(title) + '</title><style>' + css + '</style></head><body>' +
+    head + '<h1 style="text-align:center;margin:8px 0 12px">' + escapeHtml(title) + '</h1>' +
+    cliBlock + body + footer +
+    '<p class="no-print" style="margin-top:16px"><button onclick="window.print()">Imprimir / Guardar PDF</button></p>' +
+    '</body></html>';
+}
+
+function printBitacoraCliente() {
+  var cid = bitClienteId();
+  if (!cid) return toast('Selecciona un cliente');
+  var cli = bitFindCliente(cid);
+  var eqs = (bitacoraEquipos || []).filter(function (e) { return +e.clienteId === +cid; });
+  if (!eqs.length) return toast('Este cliente no tiene equipos en bitácora');
+  var htmlDoc = buildBitacoraPrintHtml({
+    titulo: 'HOJA DE VIDA DE EQUIPOS DE REFRIGERACIÓN',
+    cliente: cli,
+    equipos: eqs
+  });
+  var w = window.open('', '_blank', 'width=900,height=700');
+  if (!w) return toast('Permite ventanas emergentes para el PDF');
+  w.document.open();
+  w.document.write(htmlDoc);
+  w.document.close();
+  try { setTimeout(function () { w.focus(); }, 200); } catch (e) {}
+}
+
+function printBitacoraEquipo() {
+  var eq = bitGetEq(bitSelectedEqId);
+  if (!eq) return toast('Selecciona un equipo');
+  var cli = bitFindCliente(eq.clienteId);
+  var htmlDoc = buildBitacoraPrintHtml({
+    titulo: 'HOJA DE VIDA DE EQUIPO — ' + (eq.nombre || 'Equipo'),
+    cliente: cli,
+    equipos: [eq]
+  });
+  var w = window.open('', '_blank', 'width=900,height=700');
+  if (!w) return toast('Permite ventanas emergentes para el PDF');
+  w.document.open();
+  w.document.write(htmlDoc);
+  w.document.close();
+  try { setTimeout(function () { w.focus(); }, 200); } catch (e) {}
+}
+
+function bindBitacoraUI() {
+  var sel = document.getElementById('bitClienteSel');
+  if (sel && !sel._bitBound) {
+    sel._bitBound = true;
+    sel.onchange = function () {
+      bitSelectedEqId = null;
+      closeBitEqForm();
+      hideBitDetalle();
+      renderBitacora();
+    };
+  }
+  var search = document.getElementById('bitEqSearch');
+  if (search && !search._bitBound) {
+    search._bitBound = true;
+    search.oninput = function () { renderBitEqList(); };
+  }
+  function on(id, fn) {
+    var b = document.getElementById(id);
+    if (b && !b._bitBound) { b._bitBound = true; b.onclick = fn; }
+  }
+  on('btnBitNewEq', function () { openBitEqForm(true); });
+  on('btnBitSaveEq', function () { saveBitEq(); });
+  on('btnBitCancelEq', function () { closeBitEqForm(); });
+  on('btnBitEditEq', function () { editBitEq(bitSelectedEqId); });
+  on('btnBitDelEq', function () { delBitEq(bitSelectedEqId); });
+  on('btnBitPdfCliente', function () { printBitacoraCliente(); });
+  on('btnBitPdfEq', function () { printBitacoraEquipo(); });
+  on('btnBitNewAsist', function () { openBitAsistForm(true); });
+  on('btnBitSaveAsist', function () { saveBitAsist(); });
+  on('btnBitCancelAsist', function () { closeBitAsistForm(); });
+  on('btnBitNewLect', function () { openBitLectForm(true); });
+  on('btnBitSaveLect', function () { saveBitLect(); });
+  on('btnBitCancelLect', function () { closeBitLectForm(); });
+}
+try { bindBitacoraUI(); } catch (eBitBind) { console.warn('bitacora bind', eBitBind); }
 
 
 try { bindUiThemes(); applyUiTheme(getUiTheme()); } catch (eT0) {}
