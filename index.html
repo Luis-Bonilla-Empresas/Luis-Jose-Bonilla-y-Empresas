@@ -13380,6 +13380,19 @@ function bitFilterClientes(q) {
     return matchContactQuery(c, q);
   }).slice(0, 40);
 }
+function bitPickCliente(id) {
+  id = +id || 0;
+  if (!id) return;
+  var c = bitFindCliente(id);
+  if (!c) return toast('Cliente no encontrado');
+  var label = (c.nombre || ('Cliente #' + c.id)) + (c.documento ? (' · ' + c.documento) : '');
+  bitSetCliente(id, label);
+  bitSelectedEqId = null;
+  try { closeBitEqForm(); } catch (e) {}
+  try { hideBitDetalle(); } catch (e2) {}
+  try { renderBitacora(); } catch (e3) {}
+  try { toast('Cliente: ' + (c.nombre || id)); } catch (e4) {}
+}
 function bitRenderClienteDrop(q) {
   var drop = document.getElementById('bitClienteDrop');
   if (!drop) return;
@@ -13391,23 +13404,27 @@ function bitRenderClienteDrop(q) {
   }
   drop.innerHTML = list.map(function (c) {
     var label = (c.nombre || ('Cliente #' + c.id)) + (c.documento ? (' · ' + c.documento) : '');
-    return '<div data-id="' + c.id + '">' + escapeHtml(label) +
+    return '<div data-id="' + c.id + '" style="cursor:pointer;-webkit-user-select:none;user-select:none">' +
+      escapeHtml(label) +
       (c.telefono ? (' <span style="color:var(--muted)">· ' + escapeHtml(c.telefono) + '</span>') : '') +
       '</div>';
   }).join('');
   drop.classList.add('open');
-  drop.querySelectorAll('[data-id]').forEach(function (el) {
-    el.onclick = function () {
+  // Delegación: mousedown/pointerdown gana al blur del input (si no, no selecciona)
+  if (!drop._bitPickBound) {
+    drop._bitPickBound = true;
+    function pickFromEvent(ev) {
+      var el = ev.target && ev.target.closest ? ev.target.closest('[data-id]') : null;
+      if (!el || !drop.contains(el)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
       var id = +el.getAttribute('data-id');
-      var c = bitFindCliente(id);
-      var label = c ? ((c.nombre || '') + (c.documento ? (' · ' + c.documento) : '')) : '';
-      bitSetCliente(id, label);
-      bitSelectedEqId = null;
-      closeBitEqForm();
-      hideBitDetalle();
-      renderBitacora();
-    };
-  });
+      bitPickCliente(id);
+    }
+    drop.addEventListener('mousedown', pickFromEvent);
+    drop.addEventListener('pointerdown', pickFromEvent);
+    drop.addEventListener('click', pickFromEvent);
+  }
 }
 
 function bitUpdateSummary() {
@@ -14292,21 +14309,38 @@ function bindBitacoraUI() {
   var inp = document.getElementById('bitClienteSearch');
   if (inp && !inp._bitBound) {
     inp._bitBound = true;
-    inp.oninput = function () {
-      bitSetCliente('', inp.value);
+    inp.addEventListener('input', function () {
+      // al escribir se limpia id hasta elegir de la lista
+      var h = document.getElementById('bitClienteId');
+      if (h) h.value = '';
       bitSelectedEqId = null;
-      hideBitDetalle();
+      try { hideBitDetalle(); } catch (e) {}
       bitRenderClienteDrop(inp.value);
       renderBitEqList();
       bitUpdateSummary();
-    };
-    inp.onfocus = function () { bitRenderClienteDrop(inp.value); };
-    inp.onblur = function () {
+    });
+    inp.addEventListener('focus', function () {
+      bitRenderClienteDrop(inp.value);
+    });
+    // blur con delay mayor: da tiempo al mousedown del dropdown
+    inp.addEventListener('blur', function () {
       setTimeout(function () {
         var drop = document.getElementById('bitClienteDrop');
         if (drop) drop.classList.remove('open');
-      }, 180);
-    };
+        // si hay texto pero no id, intentar match exacto por nombre
+        var h = document.getElementById('bitClienteId');
+        if (h && !h.value && inp.value.trim()) {
+          var q = inp.value.trim().toLowerCase();
+          var hits = bitFilterClientes(q);
+          var exact = hits.find(function (c) {
+            return String(c.nombre || '').toLowerCase() === q ||
+              String(c.documento || '').toLowerCase() === q ||
+              (String(c.nombre || '') + ' · ' + String(c.documento || '')).toLowerCase() === q;
+          });
+          if (exact) bitPickCliente(exact.id);
+        }
+      }, 280);
+    });
   }
   var search = document.getElementById('bitEqSearch');
   if (search && !search._bitBound) {
