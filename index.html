@@ -1912,9 +1912,11 @@ header #empresaSelect{
 
     <div class="card">
       <div class="section-title" style="margin:0 0 8px">👤 Cliente / carnicería</div>
-      <select id="bitClienteSel" style="width:100%;margin-bottom:8px">
-        <option value="">— Seleccionar cliente —</option>
-      </select>
+      <div class="search-wrap" style="margin-bottom:8px">
+        <input id="bitClienteSearch" placeholder="🔍 Nombre o documento del cliente…" autocomplete="off" style="width:100%">
+        <input type="hidden" id="bitClienteId" value="">
+        <div id="bitClienteDrop" class="dropdown"></div>
+      </div>
       <div class="actions" style="grid-template-columns:1fr 1fr;gap:6px">
         <button type="button" class="sm success" id="btnBitNewEq">➕ Equipo</button>
         <button type="button" class="sm print" id="btnBitPdfCliente" title="PDF hoja de vida del cliente">🖨️ PDF cliente</button>
@@ -2888,13 +2890,13 @@ header #empresaSelect{
   <button data-view="home" class="active">🏠<br>Inicio</button>
   <button data-view="factura">🧾<br>Factura</button>
   <button data-view="proyectos" data-emp="atcb">🧊<br>Proyectos</button>
-  <button data-view="bitacora" data-emp="atcb">📓<br>Bitácora</button>
   <button data-view="guardadas">📋<br>Guardadas</button>
   <button data-view="stock">📦<br>Stock</button>
   <button data-view="insumos" data-emp="perfumes">🧪<br>Insumos</button>
   <button data-view="laboratorio" data-emp="perfumes">🔬<br>Lab.</button>
   <button data-view="clientes">👥<br>Clientes</button>
   <button data-view="proveedores">🏭<br>Proveed.</button>
+  <button data-view="bitacora" data-emp="atcb">📓<br>Bitácora</button>
   <button data-view="contabilidad">📒<br>Contab.</button>
   <button data-view="archivo">📁<br>Archivo</button>
 </nav>
@@ -13340,8 +13342,18 @@ function bitTipoLabel(t) { return BIT_TIPO_LABEL[t] || t || 'Equipo'; }
 function bitAsistLabel(t) { return BIT_ASIST_LABEL[t] || t || 'Asistencia'; }
 
 function bitClienteId() {
+  var h = document.getElementById('bitClienteId');
+  if (h && h.value) return +h.value || 0;
   var sel = document.getElementById('bitClienteSel');
   return sel ? (+sel.value || 0) : 0;
+}
+function bitSetCliente(id, label) {
+  var h = document.getElementById('bitClienteId');
+  var inp = document.getElementById('bitClienteSearch');
+  var drop = document.getElementById('bitClienteDrop');
+  if (h) h.value = id ? String(id) : '';
+  if (inp) inp.value = label || '';
+  if (drop) drop.classList.remove('open');
 }
 
 function bitGetEq(id) {
@@ -13349,18 +13361,53 @@ function bitGetEq(id) {
 }
 
 function bitFillClienteSelect() {
-  var sel = document.getElementById('bitClienteSel');
-  if (!sel) return;
-  var prev = sel.value;
+  /* compat: si hay cliente seleccionado, refrescar etiqueta del input */
+  var id = bitClienteId();
+  if (!id) return;
+  var c = bitFindCliente(id);
+  if (!c) return;
+  var label = (c.nombre || ('Cliente #' + c.id)) + (c.documento ? (' · ' + c.documento) : '');
+  var inp = document.getElementById('bitClienteSearch');
+  if (inp && !inp.value) inp.value = label;
+}
+function bitFilterClientes(q) {
+  q = String(q || '').toLowerCase().trim();
   var list = (clients || []).slice().sort(function (a, b) {
     return String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es');
   });
-  sel.innerHTML = '<option value="">— Seleccionar cliente —</option>' +
-    list.map(function (c) {
-      return '<option value="' + c.id + '">' + escapeHtml(c.nombre || ('Cliente #' + c.id)) +
-        (c.documento ? (' · ' + escapeHtml(c.documento)) : '') + '</option>';
-    }).join('');
-  if (prev) sel.value = prev;
+  if (!q) return list.slice(0, 40);
+  return list.filter(function (c) {
+    return matchContactQuery(c, q);
+  }).slice(0, 40);
+}
+function bitRenderClienteDrop(q) {
+  var drop = document.getElementById('bitClienteDrop');
+  if (!drop) return;
+  var list = bitFilterClientes(q);
+  if (!list.length) {
+    drop.innerHTML = '<div class="empty" style="padding:8px">Sin coincidencias</div>';
+    drop.classList.add('open');
+    return;
+  }
+  drop.innerHTML = list.map(function (c) {
+    var label = (c.nombre || ('Cliente #' + c.id)) + (c.documento ? (' · ' + c.documento) : '');
+    return '<div data-id="' + c.id + '">' + escapeHtml(label) +
+      (c.telefono ? (' <span style="color:var(--muted)">· ' + escapeHtml(c.telefono) + '</span>') : '') +
+      '</div>';
+  }).join('');
+  drop.classList.add('open');
+  drop.querySelectorAll('[data-id]').forEach(function (el) {
+    el.onclick = function () {
+      var id = +el.getAttribute('data-id');
+      var c = bitFindCliente(id);
+      var label = c ? ((c.nombre || '') + (c.documento ? (' · ' + c.documento) : '')) : '';
+      bitSetCliente(id, label);
+      bitSelectedEqId = null;
+      closeBitEqForm();
+      hideBitDetalle();
+      renderBitacora();
+    };
+  });
 }
 
 function bitUpdateSummary() {
@@ -13975,6 +14022,32 @@ function buildBitacoraPrintHtml(opts) {
     '</body></html>';
 }
 
+function bitPdfSafeName(s) {
+  return String(s || '').replace(/[\\/:*?"<>|]/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 80) || 'sin-nombre';
+}
+function bitPdfFileName(cli, eq) {
+  var doc = bitPdfSafeName((cli && (cli.documento || cli.nombre)) || 'cliente');
+  var eqName = bitPdfSafeName((eq && eq.nombre) || 'equipos');
+  return doc + '_' + eqName;
+}
+function bitOpenPrintWindow(htmlDoc, fileName) {
+  var w = window.open('', '_blank', 'width=900,height=700');
+  if (!w) return toast('Permite ventanas emergentes para el PDF');
+  var title = bitPdfSafeName(fileName || 'bitacora');
+  // Inyectar <title> para que "Guardar como PDF" use ese nombre
+  var doc = htmlDoc;
+  if (/<title>[^<]*<\/title>/i.test(doc)) {
+    doc = doc.replace(/<title>[^<]*<\/title>/i, '<title>' + title + '</title>');
+  } else if (/<head[^>]*>/i.test(doc)) {
+    doc = doc.replace(/<head[^>]*>/i, function (m) { return m + '<title>' + title + '</title>'; });
+  }
+  w.document.open();
+  w.document.write(doc);
+  w.document.close();
+  try { w.document.title = title; } catch (e) {}
+  try { setTimeout(function () { w.focus(); }, 200); } catch (e2) {}
+}
+
 function printBitacoraCliente() {
   var cid = bitClienteId();
   if (!cid) return toast('Selecciona un cliente');
@@ -13986,12 +14059,8 @@ function printBitacoraCliente() {
     cliente: cli,
     equipos: eqs
   });
-  var w = window.open('', '_blank', 'width=900,height=700');
-  if (!w) return toast('Permite ventanas emergentes para el PDF');
-  w.document.open();
-  w.document.write(htmlDoc);
-  w.document.close();
-  try { setTimeout(function () { w.focus(); }, 200); } catch (e) {}
+  var fname = bitPdfFileName(cli, { nombre: 'hoja-de-vida' });
+  bitOpenPrintWindow(htmlDoc, fname);
 }
 
 function printBitacoraEquipo() {
@@ -14003,12 +14072,7 @@ function printBitacoraEquipo() {
     cliente: cli,
     equipos: [eq]
   });
-  var w = window.open('', '_blank', 'width=900,height=700');
-  if (!w) return toast('Permite ventanas emergentes para el PDF');
-  w.document.open();
-  w.document.write(htmlDoc);
-  w.document.close();
-  try { setTimeout(function () { w.focus(); }, 200); } catch (e) {}
+  bitOpenPrintWindow(htmlDoc, bitPdfFileName(cli, eq));
 }
 
 
@@ -14171,8 +14235,9 @@ function goBitEq(eqId) {
   } catch (e) {}
   show('bitacora');
   setTimeout(function () {
-    var cs = document.getElementById('bitClienteSel');
-    if (cs) cs.value = String(eq.clienteId || '');
+    var c = bitFindCliente(eq.clienteId);
+    var label = c ? ((c.nombre || '') + (c.documento ? (' · ' + c.documento) : '')) : '';
+    bitSetCliente(eq.clienteId, label);
     bitSelectedEqId = +eqId;
     closeBitEqForm();
     renderBitacora();
@@ -14196,11 +14261,12 @@ function bitRecordar(eqId) {
   var eq = bitGetEq(eqId);
   if (!eq) return toast('Equipo no encontrado');
   var cli = bitFindCliente(eq.clienteId);
+  if (!cli) return toast('Cliente no encontrado en la agenda');
   var emp = empCfg(EMPRESA_ATCB);
   var proxA = bitProximaAsist(eq);
   var proxL = bitProximaLect(eq);
   var lines = [
-    'Hola' + (cli && cli.nombre ? (' ' + cli.nombre) : '') + ',',
+    'Hola' + (cli.nombre ? (' ' + cli.nombre) : '') + ',',
     '',
     'Le recordamos el seguimiento técnico del equipo *' + (eq.nombre || 'refrigeración') + '* (' + bitTipoLabel(eq.tipo) + ').',
     ''
@@ -14212,22 +14278,34 @@ function bitRecordar(eqId) {
     lines.push('⚠ Lectura de parámetros pendiente' + (proxL ? (' (programada para ' + proxL + ')') : '') + '.');
   }
   lines.push('', 'Quedamos atentos para coordinar la visita.', '', (emp.label || 'AtcbOficial') + (emp.tel ? (' · ' + emp.tel) : ''));
-  var text = encodeURIComponent(lines.join('\\n'));
-  var phone = (cli && cli.telefono) ? String(cli.telefono).replace(/\\D/g, '') : '';
-  if (phone && phone.length >= 10 && phone.indexOf('57') !== 0) phone = '57' + phone.replace(/^0+/, '');
-  var url = phone ? ('https://wa.me/' + phone + '?text=' + text) : ('https://wa.me/?text=' + text);
-  window.open(url, '_blank');
+  var msg = lines.join('\n');
+  var base = waChatUrl(cli.telefono);
+  if (!base) {
+    toast('El cliente no tiene teléfono válido · se abre WhatsApp sin número');
+    window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+    return;
+  }
+  window.open(base + '?text=' + encodeURIComponent(msg), '_blank');
 }
 
 function bindBitacoraUI() {
-  var sel = document.getElementById('bitClienteSel');
-  if (sel && !sel._bitBound) {
-    sel._bitBound = true;
-    sel.onchange = function () {
+  var inp = document.getElementById('bitClienteSearch');
+  if (inp && !inp._bitBound) {
+    inp._bitBound = true;
+    inp.oninput = function () {
+      bitSetCliente('', inp.value);
       bitSelectedEqId = null;
-      closeBitEqForm();
       hideBitDetalle();
-      renderBitacora();
+      bitRenderClienteDrop(inp.value);
+      renderBitEqList();
+      bitUpdateSummary();
+    };
+    inp.onfocus = function () { bitRenderClienteDrop(inp.value); };
+    inp.onblur = function () {
+      setTimeout(function () {
+        var drop = document.getElementById('bitClienteDrop');
+        if (drop) drop.classList.remove('open');
+      }, 180);
     };
   }
   var search = document.getElementById('bitEqSearch');
