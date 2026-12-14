@@ -1529,6 +1529,14 @@ header #empresaSelect{
       </div>
     </details>
 
+    <!-- 4b) Bitácora pendiente (solo Atcb) -->
+    <details class="collapse" id="homeBitPend" data-emp="atcb">
+      <summary id="homeBitPendTitle">📓 Bitácora pendiente (0)</summary>
+      <div class="body">
+        <div id="homeBitPendList" class="empty">Ninguno</div>
+      </div>
+    </details>
+
     <!-- 5) Facturas/proyectos en aprobación (cerrado; resalta si hay +7 días) -->
     <details class="collapse" id="homeCot">
       <summary id="homeCotTitle">📋 Facturas y proyectos en aprobación (0: $ 0,00 / $ 0,00 / $ 0,00)</summary>
@@ -1916,6 +1924,7 @@ header #empresaSelect{
         <button type="button" id="btnBitCancelEq" class="danger">✖️ Cancelar</button>
       </div>
       <input id="bitEqNombre" placeholder="Nombre del equipo (ej. Cuarto frío carnes)" style="margin-bottom:6px">
+      
       <select id="bitEqTipo" style="margin-bottom:6px;width:100%">
         <option value="cuarto_frio">Cuarto frío</option>
         <option value="gondola">Góndola</option>
@@ -1930,18 +1939,15 @@ header #empresaSelect{
         <input id="bitEqModelo" placeholder="Modelo">
       </div>
       <div class="grid2" style="margin-bottom:6px">
-        <input id="bitEqSerie" placeholder="N° serie">
         <input id="bitEqUbicacion" placeholder="Ubicación en el local">
-      </div>
-      <div class="grid2" style="margin-bottom:6px">
-        <input id="bitEqRefrigerante" placeholder="Refrigerante (R404A, R134a…)">
         <input id="bitEqCapacidad" placeholder="Capacidad">
       </div>
-      <div class="grid2" style="margin-bottom:6px">
-        <input id="bitEqVoltaje" placeholder="Voltaje">
-        <input id="bitEqAmperaje" placeholder="Amperaje nominal">
-      </div>
-      <input id="bitEqFechaInst" type="date" style="margin-bottom:6px;width:100%" title="Fecha instalación / puesta en marcha">
+      <input id="bitEqAmperaje" placeholder="Amperaje nominal" style="margin-bottom:6px;width:100%">
+      <!-- campos ocultos compatibilidad datos antiguos -->
+      <input type="hidden" id="bitEqSerie" value="">
+      <input type="hidden" id="bitEqRefrigerante" value="">
+      <input type="hidden" id="bitEqVoltaje" value="">
+      <input type="hidden" id="bitEqFechaInst" value="">
       <textarea id="bitEqPiezas" placeholder="Piezas y materiales: compresor, evaporador, condensador, tubería, aislamiento, gases, programador…" style="margin-bottom:6px;min-height:72px"></textarea>
       <textarea id="bitEqNotas" placeholder="Notas / observaciones del equipo" style="margin-bottom:6px;min-height:48px"></textarea>
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:4px">
@@ -1952,7 +1958,7 @@ header #empresaSelect{
     <div class="card">
       <div class="section-title" style="margin:0 0 8px">🧊 Equipos del cliente</div>
       <div class="sticky-search">
-        <input id="bitEqSearch" placeholder="🔍 Buscar equipo, marca, serie…">
+        <input id="bitEqSearch" placeholder="🔍 Buscar equipo, marca, modelo…">
       </div>
       <div id="bitEqList"></div>
     </div>
@@ -1991,12 +1997,10 @@ header #empresaSelect{
               <option value="puesta_marcha">Puesta en marcha</option>
             </select>
             <textarea id="bitAsistDesc" placeholder="Descripción del trabajo realizado…" style="margin-bottom:6px;min-height:64px"></textarea>
-            <input id="bitAsistRepuestos" placeholder="Repuestos / materiales usados" style="margin-bottom:6px">
-            <div class="grid2" style="margin-bottom:6px">
-              <input id="bitAsistTecnico" placeholder="Técnico responsable">
-              <input id="bitAsistCosto" type="number" min="0" step="1" placeholder="Costo ($)">
-            </div>
-            <input id="bitAsistProxima" type="date" style="margin-bottom:6px;width:100%" title="Próxima asistencia programada">
+            <input id="bitAsistCosto" type="number" min="0" step="1" placeholder="Costo ($)" style="margin-bottom:6px;width:100%">
+            <input type="hidden" id="bitAsistRepuestos" value="">
+            <input type="hidden" id="bitAsistTecnico" value="">
+            <input type="hidden" id="bitAsistProxima" value="">
           </div>
           <div id="bitAsistList"></div>
         </div>
@@ -2783,6 +2787,16 @@ header #empresaSelect{
           <input id="setDaysStock" type="number" min="1" max="365" step="1" placeholder="30">
           <p class="hint">Producto resaltado si su fecha tiene más de N días. Al cambiar precio, el contador se reinicia.</p>
         </div>
+        <div class="form-row" data-emp="atcb">
+          <label class="label">📓 Bitácora — días entre asistencias</label>
+          <input id="setBitDaysAsist" type="number" min="1" max="365" step="1" placeholder="30">
+          <p class="hint">Si la última asistencia tiene más de N días, el equipo se resalta como pendiente.</p>
+        </div>
+        <div class="form-row" data-emp="atcb">
+          <label class="label">📓 Bitácora — días entre lecturas</label>
+          <input id="setBitDaysLect" type="number" min="1" max="365" step="1" placeholder="7">
+          <p class="hint">Si la última lectura de parámetros tiene más de N días, se resalta como pendiente.</p>
+        </div>
         <button class="success" type="button" id="btnSaveDays" style="width:100%;margin-top:10px">💾 Guardar temporizadores</button>
       </div>
     </details>
@@ -3475,7 +3489,7 @@ function defaultEmpresaAtcb() {
     thermalSizeTotal: 26,
     pdfNota: 'REPUESTOS ELECTRICO-MECANICOS NO POSEE GARANTIA, APLICA SOLO EN SOLDADURA Y MONTAJE, AJENO A LO QUE NO SE MANIPULO EN EL EQUIPO',
     pdfFontSize: 10,
-    daysPendiente: 7, daysCotizacion: 7, daysVencidas: 7, daysStock: 30
+    daysPendiente: 7, daysCotizacion: 7, daysVencidas: 7, daysStock: 30, bitDaysAsist: 30, bitDaysLect: 7
   };
 }
 function defaultEmpresaPerfumes() {
@@ -3496,12 +3510,12 @@ function defaultEmpresaPerfumes() {
     thermalSizeTotal: 26,
     pdfNota: 'PRODUCTOS DE PERFUMERÍA · VERIFIQUE EL CONTENIDO AL RECIBIR',
     pdfFontSize: 10,
-    daysPendiente: 7, daysCotizacion: 7, daysVencidas: 7, daysStock: 30
+    daysPendiente: 7, daysCotizacion: 7, daysVencidas: 7, daysStock: 30, bitDaysAsist: 30, bitDaysLect: 7
   };
 }
 
 let settings = {
-  daysPendiente: 7, daysCotizacion: 7, daysVencidas: 7, daysStock: 30,
+  daysPendiente: 7, daysCotizacion: 7, daysVencidas: 7, daysStock: 30, bitDaysAsist: 30, bitDaysLect: 7,
   labCaps: [30, 60, 120],
   empresas: { atcb: defaultEmpresaAtcb(), perfumes: defaultEmpresaPerfumes() }
 };
@@ -4337,6 +4351,8 @@ function loadFromObj(obj) {
   } catch (e) {}
   nextInsId  = ctr.nextInsId  || (insumos.reduce((m,x)=>Math.max(m,x.id||0),0)+1);
 
+  if (settings.bitDaysAsist == null) settings.bitDaysAsist = 30;
+  if (settings.bitDaysLect == null) settings.bitDaysLect = 7;
   // Bitácora equipos (AtcbOficial)
   bitacoraEquipos = (obj.bitacoraEquipos || obj.bitacora || []).map(function (e) {
     return {
@@ -4761,6 +4777,7 @@ function show(id) {
   if (id === 'home') {
     renderStats();
     try { renderHomeFx(); } catch (e) {}
+    try { renderHomeBitPend(); } catch (e) {}
     try { restoreCollapseState(); } catch (e) {}
   }
   if (id === 'factura') {
@@ -4795,6 +4812,7 @@ if (_empSel) {
     try { syncSettingsUI(); } catch (e) {}
     try { stockExportSel.clear(); stockExportUpdateHint(); } catch (e) {}
     try { renderProducts(); } catch (e) {}
+    try { renderHomeBitPend(); } catch (e) {}
     try { renderInvoices(); } catch (e) {}
     try { renderClients(); } catch (e) {}
     try { renderProveedores(); } catch (e) {}
@@ -4971,6 +4989,7 @@ function renderStats() {
 
   // Resumen contable + cajas + gráfica en Inicio
   renderHomeContabilidad();
+  try { renderHomeBitPend(); } catch (eBitH2) {}
 
   // Pendientes: más días arriba, menos días abajo (solo empresa activa)
   const pendInvs = invsEmp
@@ -9797,6 +9816,10 @@ btnSaveCompany.onclick = async () => {
     settings.daysCotizacion = e.daysCotizacion;
     settings.daysVencidas = e.daysVencidas;
     settings.daysStock = e.daysStock;
+    settings.bitDaysAsist = n('setBitDaysAsist', 30);
+    settings.bitDaysLect = n('setBitDaysLect', 7);
+    try { renderHomeBitPend(); } catch (eBitH) {}
+    try { if (typeof renderBitacora === 'function' && document.getElementById('bitacora')?.classList.contains('active')) renderBitacora(); } catch (eBitR) {}
     updateDaysFilterLabel();
     await autoSave();
     try { renderStats(); } catch (err) {}
@@ -13251,6 +13274,63 @@ var BIT_ASIST_LABEL = {
   puesta_marcha: 'Puesta en marcha'
 };
 
+
+function bitDaysAsistLimit() {
+  try { return Math.max(1, Math.min(365, +(settings && settings.bitDaysAsist) || 30)); } catch (e) { return 30; }
+}
+function bitDaysLectLimit() {
+  try { return Math.max(1, Math.min(365, +(settings && settings.bitDaysLect) || 7)); } catch (e) { return 7; }
+}
+function bitAddDays(iso, days) {
+  if (!iso) return '';
+  try {
+    var p = String(iso).slice(0, 10).split('-');
+    if (p.length < 3) return '';
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    d.setDate(d.getDate() + (+days || 0));
+    var mm = String(d.getMonth() + 1).padStart(2, '0');
+    var dd = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + mm + '-' + dd;
+  } catch (e) { return ''; }
+}
+function bitLastAsistFecha(eq) {
+  var list = (eq && eq.asistencias) || [];
+  if (!list.length) return '';
+  return list.slice().sort(function (a, b) { return String(b.fecha || '').localeCompare(String(a.fecha || '')); })[0].fecha || '';
+}
+function bitLastLectFecha(eq) {
+  var list = (eq && eq.lecturas) || [];
+  if (!list.length) return '';
+  return list.slice().sort(function (a, b) { return String(b.fecha || '').localeCompare(String(a.fecha || '')); })[0].fecha || '';
+}
+function bitProximaAsist(eq) {
+  var last = bitLastAsistFecha(eq);
+  if (!last) return '';
+  return bitAddDays(last, bitDaysAsistLimit());
+}
+function bitProximaLect(eq) {
+  var last = bitLastLectFecha(eq);
+  if (!last) return '';
+  return bitAddDays(last, bitDaysLectLimit());
+}
+function bitIsOverdueDate(iso) {
+  if (!iso) return false;
+  try {
+    var today = (typeof window.today === 'function' ? window.today() : new Date().toISOString().slice(0, 10));
+    return String(iso).slice(0, 10) < String(today).slice(0, 10);
+  } catch (e) { return false; }
+}
+function bitEqOverdueAsist(eq) {
+  var prox = bitProximaAsist(eq);
+  if (!prox) return !(eq && eq.asistencias && eq.asistencias.length); // sin ninguna = pendiente
+  return bitIsOverdueDate(prox);
+}
+function bitEqOverdueLect(eq) {
+  var prox = bitProximaLect(eq);
+  if (!prox) return !(eq && eq.lecturas && eq.lecturas.length);
+  return bitIsOverdueDate(prox);
+}
+
 function bitTipoLabel(t) { return BIT_TIPO_LABEL[t] || t || 'Equipo'; }
 function bitAsistLabel(t) { return BIT_ASIST_LABEL[t] || t || 'Asistencia'; }
 
@@ -13338,19 +13418,30 @@ function renderBitEqList() {
     var nL = (e.lecturas || []).length;
     var lastA = (e.asistencias || []).slice().sort(function (a, b) { return String(b.fecha).localeCompare(String(a.fecha)); })[0];
     var active = +e.id === +bitSelectedEqId ? ' style="border-color:var(--emp,var(--accent));box-shadow:0 0 12px var(--emp-soft,rgba(77,163,255,.35))"' : '';
-    return '<div class="list-card" data-bit-eq="' + e.id + '"' + active + ' onclick="selectBitEq(' + e.id + ')">' +
+    var odA = bitEqOverdueAsist(e);
+    var odL = bitEqOverdueLect(e);
+    var proxA = bitProximaAsist(e);
+    var proxL = bitProximaLect(e);
+    var warnStyle = (odA || odL) ? ' style="border-color:var(--red);box-shadow:0 0 12px rgba(255,92,108,.35)"' : active;
+    return '<div class="list-card" data-bit-eq="' + e.id + '"' + warnStyle + ' onclick="selectBitEq(' + e.id + ')">' +
       '<div class="title">' + escapeHtml(e.nombre || 'Equipo') +
         (e.activo === false ? ' <span class="chip" style="background:#3a2020;color:var(--red)">Inactivo</span>' : '') +
+        (odA ? ' <span class="chip" style="background:#3a2020;color:var(--red)">Asist. vencida</span>' : '') +
+        (odL ? ' <span class="chip" style="background:#3a2020;color:var(--red)">Lect. vencida</span>' : '') +
       '</div>' +
       '<div class="line">' + escapeHtml(bitTipoLabel(e.tipo)) +
         (e.marca ? (' · ' + escapeHtml(e.marca)) : '') +
         (e.modelo ? (' ' + escapeHtml(e.modelo)) : '') +
       '</div>' +
-      (e.serie ? ('<div class="line">Serie: <strong>' + escapeHtml(e.serie) + '</strong></div>') : '') +
       (e.ubicacion ? ('<div class="line">📍 ' + escapeHtml(e.ubicacion) + '</div>') : '') +
       '<div class="line">🔧 ' + nA + ' asist. · 📊 ' + nL + ' lect.' +
-        (lastA && lastA.fecha ? (' · Última: ' + escapeHtml(lastA.fecha)) : '') +
+        (lastA && lastA.fecha ? (' · Última asist: ' + escapeHtml(lastA.fecha)) : '') +
       '</div>' +
+      ((proxA || proxL) ? ('<div class="line">' +
+        (proxA ? ('Próx. asist: <strong>' + escapeHtml(proxA) + '</strong>') : '') +
+        (proxA && proxL ? ' · ' : '') +
+        (proxL ? ('Próx. lect: <strong>' + escapeHtml(proxL) + '</strong>') : '') +
+      '</div>') : '') +
     '</div>';
   }).join('');
 }
@@ -13522,14 +13613,14 @@ function renderBitAsistList() {
     return;
   }
   el.innerHTML = list.map(function (a) {
+    var prox = a.fecha ? bitAddDays(a.fecha, bitDaysAsistLimit()) : '';
     return '<div class="list-card">' +
       '<div class="title">' + escapeHtml(bitAsistLabel(a.tipo)) +
         (a.fecha ? (' · ' + escapeHtml(a.fecha)) : '') + '</div>' +
       (a.descripcion ? ('<div class="line">' + escapeHtml(a.descripcion) + '</div>') : '') +
-      (a.repuestos ? ('<div class="line">🔩 ' + escapeHtml(a.repuestos) + '</div>') : '') +
-      (a.tecnico ? ('<div class="line">👷 ' + escapeHtml(a.tecnico) + '</div>') : '') +
       (a.costo ? ('<div class="line">💰 $ ' + formatMoneyInput(a.costo) + '</div>') : '') +
-      (a.proxima ? ('<div class="line">📅 Próxima: ' + escapeHtml(a.proxima) + '</div>') : '') +
+      (prox ? ('<div class="line">📅 Próxima asist: ' + escapeHtml(prox) +
+        (bitIsOverdueDate(prox) ? ' <span style="color:var(--red)">⚠ vencida</span>' : '') + '</div>') : '') +
       '<div class="row-actions" style="margin-top:6px">' +
         '<button type="button" class="sm warn" onclick="editBitAsist(' + a.id + ')">✏️</button>' +
         '<button type="button" class="sm danger" onclick="delBitAsist(' + a.id + ')">🗑️</button>' +
@@ -13642,10 +13733,13 @@ function renderBitLectList() {
     if (l.presionBaja != null && l.presionBaja !== '') params.push('P↓ ' + l.presionBaja);
     if (l.consumoKwh != null && l.consumoKwh !== '') params.push(l.consumoKwh + ' kWh');
     if (l.programacion) params.push('Prog: ' + l.programacion);
+    var proxL = l.fecha ? bitAddDays(l.fecha, bitDaysLectLimit()) : '';
     return '<div class="list-card">' +
       '<div class="title">📊 ' + escapeHtml(l.fecha || 'Sin fecha') + '</div>' +
       (params.length ? ('<div class="line">' + escapeHtml(params.join(' · ')) + '</div>') : '') +
       (l.observaciones ? ('<div class="line">' + escapeHtml(l.observaciones) + '</div>') : '') +
+      (proxL ? ('<div class="line">📅 Próxima lect: ' + escapeHtml(proxL) +
+        (bitIsOverdueDate(proxL) ? ' <span style="color:var(--red)">⚠ vencida</span>' : '') + '</div>') : '') +
       '<div class="row-actions" style="margin-top:6px">' +
         '<button type="button" class="sm warn" onclick="editBitLect(' + l.id + ')">✏️</button>' +
         '<button type="button" class="sm danger" onclick="delBitLect(' + l.id + ')">🗑️</button>' +
@@ -13808,6 +13902,14 @@ function buildBitacoraPrintHtml(opts) {
     row('Piezas y materiales', eq.piezas);
     row('Notas', eq.notas);
     body += '</tbody></table></div>';
+    var proxA = bitProximaAsist(eq);
+    var proxL = bitProximaLect(eq);
+    body += '<div class="box"><strong>Programación</strong><br>';
+    body += 'Próxima asistencia: <strong>' + escapeHtml(proxA || '— (sin registros)') + '</strong>';
+    if (proxA && bitIsOverdueDate(proxA)) body += ' <span style="color:#c00">(vencida)</span>';
+    body += '<br>Próxima lectura: <strong>' + escapeHtml(proxL || '— (sin registros)') + '</strong>';
+    if (proxL && bitIsOverdueDate(proxL)) body += ' <span style="color:#c00">(vencida)</span>';
+    body += ' <span class="muted"> · Intervalos: asist. cada ' + bitDaysAsistLimit() + ' días · lect. cada ' + bitDaysLectLimit() + ' días</span></div>';
 
     var asist = (eq.asistencias || []).slice().sort(function (a, b) {
       return String(b.fecha || '').localeCompare(String(a.fecha || ''));
@@ -13857,12 +13959,8 @@ function buildBitacoraPrintHtml(opts) {
     '<p>El presente documento constituye la <strong>hoja de vida técnica</strong> de los equipos de refrigeración del establecimiento, ' +
     'con registro de asistencias, mantenimientos y lecturas de parámetros de operación, en apoyo al monitoreo de la ' +
     '<strong>cadena de frío</strong> y a las obligaciones sanitarias aplicables en Colombia.</p>' +
-    '<p class="muted">Técnico / responsable: ' + escapeHtml(emp.name || emp.label || 'Luis Jose Bonilla') +
-    (emp.tel ? (' · ' + escapeHtml(emp.tel)) : '') + '</p>' +
-    '<div style="margin-top:28px;display:flex;justify-content:space-between;gap:24px">' +
-    '<div style="flex:1;text-align:center;border-top:1px solid #333;padding-top:6px">Firma técnico</div>' +
-    '<div style="flex:1;text-align:center;border-top:1px solid #333;padding-top:6px">Firma / sello establecimiento</div>' +
-    '</div></div>';
+    '<p class="muted">Responsable técnico: ' + escapeHtml(emp.name || emp.label || 'Luis Jose Bonilla') +
+    (emp.tel ? (' · ' + escapeHtml(emp.tel)) : '') + '</p></div>';
 
   return '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>' +
     escapeHtml(title) + '</title><style>' + css + '</style></head><body>' +
@@ -13906,6 +14004,132 @@ function printBitacoraEquipo() {
   w.document.write(htmlDoc);
   w.document.close();
   try { setTimeout(function () { w.focus(); }, 200); } catch (e) {}
+}
+
+
+function collectBitPendientes() {
+  var items = [];
+  (bitacoraEquipos || []).forEach(function (eq) {
+    if (eq.activo === false) return;
+    var odA = bitEqOverdueAsist(eq);
+    var odL = bitEqOverdueLect(eq);
+    if (!odA && !odL) return;
+    var cli = bitFindCliente(eq.clienteId);
+    items.push({
+      eq: eq,
+      cli: cli,
+      odA: odA,
+      odL: odL,
+      proxA: bitProximaAsist(eq),
+      proxL: bitProximaLect(eq)
+    });
+  });
+  items.sort(function (a, b) {
+    var da = a.proxA || a.proxL || '';
+    var db = b.proxA || b.proxL || '';
+    return String(da).localeCompare(String(db));
+  });
+  return items;
+}
+function renderHomeBitPend() {
+  var box = document.getElementById('homeBitPend');
+  var list = document.getElementById('homeBitPendList');
+  var title = document.getElementById('homeBitPendTitle');
+  if (!list) return;
+  if (typeof activeEmpresa !== 'undefined' && activeEmpresa !== EMPRESA_ATCB) {
+    if (box) box.style.display = 'none';
+    return;
+  }
+  if (box) box.style.display = '';
+  var items = collectBitPendientes();
+  if (title) {
+    title.textContent = '📓 Bitácora pendiente (' + items.length + ')';
+    if (items.length) title.style.color = 'var(--red)';
+    else title.style.color = '';
+  }
+  if (box) {
+    if (items.length) box.setAttribute('open', '');
+  }
+  if (!items.length) {
+    list.className = 'empty';
+    list.innerHTML = 'Ningún equipo con asistencia o lectura vencida';
+    return;
+  }
+  list.className = '';
+  list.innerHTML = items.map(function (it) {
+    var eq = it.eq;
+    var cliName = (it.cli && it.cli.nombre) ? it.cli.nombre : ('Cliente #' + (eq.clienteId || ''));
+    var tags = [];
+    if (it.odA) tags.push('Asist. vencida' + (it.proxA ? (' (' + it.proxA + ')') : ''));
+    if (it.odL) tags.push('Lect. vencida' + (it.proxL ? (' (' + it.proxL + ')') : ''));
+    return '<div class="list-card" style="border-color:var(--red)">' +
+      '<div class="title">' + escapeHtml(eq.nombre || 'Equipo') + '</div>' +
+      '<div class="line">👤 ' + escapeHtml(cliName) + ' · ' + escapeHtml(bitTipoLabel(eq.tipo)) + '</div>' +
+      '<div class="line" style="color:var(--red)">⚠ ' + escapeHtml(tags.join(' · ')) + '</div>' +
+      '<div class="row-actions" style="margin-top:8px;flex-wrap:wrap">' +
+        '<button type="button" class="sm warn" onclick="goBitEq(' + eq.id + ')" title="Ver">👀</button>' +
+        '<button type="button" class="sm success" onclick="bitRecordar(' + eq.id + ')" title="Recordar WhatsApp">💬</button>' +
+        '<button type="button" class="sm warn" onclick="goBitEq(' + eq.id + ')" title="Editar">✏️</button>' +
+        '<button type="button" class="sm print" onclick="printBitEqById(' + eq.id + ')" title="PDF">🖨️</button>' +
+        '<button type="button" class="sm success" onclick="bitRecordar(' + eq.id + ')" title="WhatsApp">📲</button>' +
+      '</div></div>';
+  }).join('');
+}
+function goBitEq(eqId) {
+  var eq = bitGetEq(eqId);
+  if (!eq) return toast('Equipo no encontrado');
+  try {
+    if (activeEmpresa !== EMPRESA_ATCB) {
+      activeEmpresa = EMPRESA_ATCB;
+      applyEmpresaUI();
+      var sel = document.getElementById('empresaSelect');
+      if (sel) sel.value = EMPRESA_ATCB;
+    }
+  } catch (e) {}
+  show('bitacora');
+  setTimeout(function () {
+    var cs = document.getElementById('bitClienteSel');
+    if (cs) {
+      cs.value = String(eq.clienteId || '');
+      try { cs.dispatchEvent(new Event('change')); } catch (e2) {}
+    }
+    bitSelectedEqId = +eqId;
+    renderBitacora();
+    selectBitEq(eqId);
+    try { flashCard('#bitEqList .list-card[data-bit-eq="' + eqId + '"]'); } catch (e3) {}
+  }, 80);
+}
+function printBitEqById(eqId) {
+  var eq = bitGetEq(eqId);
+  if (!eq) return toast('Equipo no encontrado');
+  bitSelectedEqId = +eqId;
+  printBitacoraEquipo();
+}
+function bitRecordar(eqId) {
+  var eq = bitGetEq(eqId);
+  if (!eq) return toast('Equipo no encontrado');
+  var cli = bitFindCliente(eq.clienteId);
+  var emp = empCfg(EMPRESA_ATCB);
+  var proxA = bitProximaAsist(eq);
+  var proxL = bitProximaLect(eq);
+  var lines = [
+    'Hola' + (cli && cli.nombre ? (' ' + cli.nombre) : '') + ',',
+    '',
+    'Le recordamos el seguimiento técnico del equipo *' + (eq.nombre || 'refrigeración') + '* (' + bitTipoLabel(eq.tipo) + ').',
+    ''
+  ];
+  if (bitEqOverdueAsist(eq)) {
+    lines.push('⚠ Asistencia / mantenimiento pendiente' + (proxA ? (' (programada para ' + proxA + ')') : '') + '.');
+  }
+  if (bitEqOverdueLect(eq)) {
+    lines.push('⚠ Lectura de parámetros pendiente' + (proxL ? (' (programada para ' + proxL + ')') : '') + '.');
+  }
+  lines.push('', 'Quedamos atentos para coordinar la visita.', '', (emp.label || 'AtcbOficial') + (emp.tel ? (' · ' + emp.tel) : ''));
+  var text = encodeURIComponent(lines.join('\\n'));
+  var phone = (cli && cli.telefono) ? String(cli.telefono).replace(/\\D/g, '') : '';
+  if (phone && phone.length >= 10 && phone.indexOf('57') !== 0) phone = '57' + phone.replace(/^0+/, '');
+  var url = phone ? ('https://wa.me/' + phone + '?text=' + text) : ('https://wa.me/?text=' + text);
+  window.open(url, '_blank');
 }
 
 function bindBitacoraUI() {
