@@ -893,7 +893,8 @@ nav button.active{color:var(--accent)}
   #provList,
   #insList,
   #pendClients,
-  #cotizClients{
+  #cotizClients,
+  #homeBitPendList{
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
@@ -904,11 +905,13 @@ nav button.active{color:var(--accent)}
   #provList .list-card,
   #insList .list-card,
   #pendClients .list-card,
-  #cotizClients .list-card{
+  #cotizClients .list-card,
+  #homeBitPendList .list-card{
     margin-bottom: 0;
   }
   #pendClients:has(.empty),
-  #cotizClients:has(.empty){
+  #cotizClients:has(.empty),
+  #homeBitPendList:has(.empty){
     grid-template-columns: 1fr;
   }
   .chartbox{height:320px}
@@ -934,12 +937,14 @@ nav button.active{color:var(--accent)}
   #provList,
   #insList,
   #pendClients,
-  #cotizClients{
+  #cotizClients,
+  #homeBitPendList{
     grid-template-columns: 1fr 1fr 1fr;
     gap: 14px;
   }
   #pendClients:has(.empty),
-  #cotizClients:has(.empty){
+  #cotizClients:has(.empty),
+  #homeBitPendList:has(.empty){
     grid-template-columns: 1fr;
   }
   .chartbox{height:360px}
@@ -1529,19 +1534,19 @@ header #empresaSelect{
       </div>
     </details>
 
-    <!-- 4b) Bitácora pendiente (solo Atcb) -->
-    <details class="collapse" id="homeBitPend" data-emp="atcb">
-      <summary id="homeBitPendTitle">📓 Bitácora pendiente (0)</summary>
-      <div class="body">
-        <div id="homeBitPendList" class="empty">Ninguno</div>
-      </div>
-    </details>
-
     <!-- 5) Facturas/proyectos en aprobación (cerrado; resalta si hay +7 días) -->
     <details class="collapse" id="homeCot">
       <summary id="homeCotTitle">📋 Facturas y proyectos en aprobación (0: $ 0,00 / $ 0,00 / $ 0,00)</summary>
       <div class="body">
         <div id="cotizClients" class="empty">Ninguno</div>
+      </div>
+    </details>
+
+    <!-- 6) Bitácora pendiente (solo Atcb) — al final -->
+    <details class="collapse" id="homeBitPend" data-emp="atcb">
+      <summary id="homeBitPendTitle">📓 Bitácora pendiente (0)</summary>
+      <div class="body">
+        <div id="homeBitPendList" class="empty">Ninguno</div>
       </div>
     </details>
 
@@ -14062,19 +14067,97 @@ function renderHomeBitPend() {
     var tags = [];
     if (it.odA) tags.push('Asist. vencida' + (it.proxA ? (' (' + it.proxA + ')') : ''));
     if (it.odL) tags.push('Lect. vencida' + (it.proxL ? (' (' + it.proxL + ')') : ''));
-    return '<div class="list-card" style="border-color:var(--red)">' +
-      '<div class="title">' + escapeHtml(eq.nombre || 'Equipo') + '</div>' +
+    return '<div class="list-card clickable" style="border-color:var(--red)" data-bit-eq="' + eq.id + '" onclick="goBitEq(' + eq.id + ')">' +
+      '<div class="title">' + escapeHtml(eq.nombre || 'Equipo') +
+        ' <span class="chip" style="background:#3a2020;color:var(--red)">Pendiente</span></div>' +
       '<div class="line">👤 ' + escapeHtml(cliName) + ' · ' + escapeHtml(bitTipoLabel(eq.tipo)) + '</div>' +
+      (eq.ubicacion ? ('<div class="line">📍 ' + escapeHtml(eq.ubicacion) + '</div>') : '') +
       '<div class="line" style="color:var(--red)">⚠ ' + escapeHtml(tags.join(' · ')) + '</div>' +
-      '<div class="row-actions" style="margin-top:8px;flex-wrap:wrap">' +
-        '<button type="button" class="sm warn" onclick="goBitEq(' + eq.id + ')" title="Ver">👀</button>' +
-        '<button type="button" class="sm success" onclick="bitRecordar(' + eq.id + ')" title="Recordar WhatsApp">💬</button>' +
-        '<button type="button" class="sm warn" onclick="goBitEq(' + eq.id + ')" title="Editar">✏️</button>' +
+      '<div class="row-actions" style="margin-top:10px;justify-content:flex-start;flex-wrap:wrap" onclick="event.stopPropagation()">' +
+        '<button type="button" class="sm warn" onclick="viewBitDetail(' + eq.id + ')" title="Ver detalle">👀</button>' +
+        '<button type="button" class="sm success" onclick="bitRecordar(' + eq.id + ')" title="Recordar">💬</button>' +
         '<button type="button" class="sm print" onclick="printBitEqById(' + eq.id + ')" title="PDF">🖨️</button>' +
         '<button type="button" class="sm success" onclick="bitRecordar(' + eq.id + ')" title="WhatsApp">📲</button>' +
       '</div></div>';
   }).join('');
 }
+
+function viewBitDetail(eqId) {
+  var eq = bitGetEq(eqId);
+  if (!eq) return toast('Equipo no encontrado');
+  var cli = bitFindCliente(eq.clienteId);
+  var modal = document.getElementById('invDetailModal');
+  var title = document.getElementById('invDetailTitle');
+  var body = document.getElementById('invDetailBody');
+  var actions = document.getElementById('invDetailActions');
+  if (!modal || !body) return;
+  if (title) title.textContent = '📓 ' + (eq.nombre || 'Equipo');
+  if (actions) {
+    actions.innerHTML =
+      '<button type="button" class="sm success" onclick="bitRecordar(' + eq.id + ')" title="Recordar">💬</button>' +
+      '<button type="button" class="sm print" onclick="printBitEqById(' + eq.id + ')" title="PDF">🖨️</button>' +
+      '<button type="button" class="sm success" onclick="bitRecordar(' + eq.id + ')" title="WhatsApp">📲</button>' +
+      '<button type="button" class="sm warn" onclick="goBitEq(' + eq.id + ');closeInvDetail()" title="Ir a bitácora">📍</button>' +
+      '<button type="button" class="sm danger" id="btnCloseInvDetail" title="Cerrar" onclick="closeInvDetail()">❌</button>';
+  }
+  var html = '';
+  html += '<div class="d-row"><strong>Cliente:</strong> ' + escapeHtml((cli && cli.nombre) || ('#' + (eq.clienteId || ''))) + '</div>';
+  if (cli && cli.documento) html += '<div class="d-row"><strong>Doc:</strong> ' + escapeHtml(cli.documento) + '</div>';
+  if (cli && cli.telefono) html += '<div class="d-row"><strong>Tel:</strong> ' + escapeHtml(cli.telefono) + '</div>';
+  if (cli && cli.direccion) html += '<div class="d-row"><strong>Dir:</strong> ' + escapeHtml(cli.direccion) + '</div>';
+  html += '<div class="d-row" style="margin-top:8px"><strong>Equipo:</strong> ' + escapeHtml(eq.nombre || '') + '</div>';
+  html += '<div class="d-row"><strong>Tipo:</strong> ' + escapeHtml(bitTipoLabel(eq.tipo)) +
+    (eq.activo === false ? ' · <span style="color:var(--red)">Inactivo</span>' : ' · Activo') + '</div>';
+  if (eq.marca || eq.modelo) html += '<div class="d-row"><strong>Marca/modelo:</strong> ' + escapeHtml([eq.marca, eq.modelo].filter(Boolean).join(' ')) + '</div>';
+  if (eq.ubicacion) html += '<div class="d-row"><strong>Ubicación:</strong> ' + escapeHtml(eq.ubicacion) + '</div>';
+  if (eq.capacidad) html += '<div class="d-row"><strong>Capacidad:</strong> ' + escapeHtml(eq.capacidad) + '</div>';
+  if (eq.amperajeNominal) html += '<div class="d-row"><strong>Amperaje:</strong> ' + escapeHtml(eq.amperajeNominal) + '</div>';
+  if (eq.piezas) html += '<div class="d-row"><strong>Piezas:</strong> ' + escapeHtml(eq.piezas) + '</div>';
+  if (eq.notas) html += '<div class="d-row"><strong>Notas:</strong> ' + escapeHtml(eq.notas) + '</div>';
+  var proxA = bitProximaAsist(eq);
+  var proxL = bitProximaLect(eq);
+  html += '<div class="d-row" style="margin-top:8px"><strong>Próx. asistencia:</strong> ' + escapeHtml(proxA || '—') +
+    (proxA && bitIsOverdueDate(proxA) ? ' <span style="color:var(--red)">⚠ vencida</span>' : '') + '</div>';
+  html += '<div class="d-row"><strong>Próx. lectura:</strong> ' + escapeHtml(proxL || '—') +
+    (proxL && bitIsOverdueDate(proxL) ? ' <span style="color:var(--red)">⚠ vencida</span>' : '') + '</div>';
+  var asist = (eq.asistencias || []).slice().sort(function (a, b) {
+    return String(b.fecha || '').localeCompare(String(a.fecha || ''));
+  });
+  html += '<div class="d-row" style="margin-top:10px"><strong>🔧 Asistencias (' + asist.length + ')</strong></div>';
+  if (asist.length) {
+    html += '<table><thead><tr><th>Fecha</th><th>Tipo</th><th>Descripción</th><th>Costo</th></tr></thead><tbody>';
+    asist.forEach(function (a) {
+      html += '<tr><td>' + escapeHtml(a.fecha || '') + '</td><td>' + escapeHtml(bitAsistLabel(a.tipo)) +
+        '</td><td>' + escapeHtml(a.descripcion || '') + '</td><td>' +
+        (a.costo ? ('$ ' + formatMoneyInput(a.costo)) : '') + '</td></tr>';
+    });
+    html += '</tbody></table>';
+  } else {
+    html += '<div class="d-row" style="color:var(--muted)">Sin asistencias</div>';
+  }
+  var lect = (eq.lecturas || []).slice().sort(function (a, b) {
+    return String(b.fecha || '').localeCompare(String(a.fecha || ''));
+  });
+  html += '<div class="d-row" style="margin-top:10px"><strong>📊 Lecturas (' + lect.length + ')</strong></div>';
+  if (lect.length) {
+    html += '<table><thead><tr><th>Fecha</th><th>Temp</th><th>Amp</th><th>P↑</th><th>P↓</th><th>kWh</th><th>Obs</th></tr></thead><tbody>';
+    lect.forEach(function (l) {
+      html += '<tr><td>' + escapeHtml(l.fecha || '') + '</td>' +
+        '<td>' + (l.temperatura != null ? escapeHtml(String(l.temperatura)) : '') + '</td>' +
+        '<td>' + (l.amperaje != null ? escapeHtml(String(l.amperaje)) : '') + '</td>' +
+        '<td>' + (l.presionAlta != null ? escapeHtml(String(l.presionAlta)) : '') + '</td>' +
+        '<td>' + (l.presionBaja != null ? escapeHtml(String(l.presionBaja)) : '') + '</td>' +
+        '<td>' + (l.consumoKwh != null ? escapeHtml(String(l.consumoKwh)) : '') + '</td>' +
+        '<td>' + escapeHtml(l.observaciones || '') + '</td></tr>';
+    });
+    html += '</tbody></table>';
+  } else {
+    html += '<div class="d-row" style="color:var(--muted)">Sin lecturas</div>';
+  }
+  body.innerHTML = html;
+  modal.classList.add('open');
+}
+
 function goBitEq(eqId) {
   var eq = bitGetEq(eqId);
   if (!eq) return toast('Equipo no encontrado');
@@ -14089,15 +14172,19 @@ function goBitEq(eqId) {
   show('bitacora');
   setTimeout(function () {
     var cs = document.getElementById('bitClienteSel');
-    if (cs) {
-      cs.value = String(eq.clienteId || '');
-      try { cs.dispatchEvent(new Event('change')); } catch (e2) {}
-    }
+    if (cs) cs.value = String(eq.clienteId || '');
     bitSelectedEqId = +eqId;
+    closeBitEqForm();
     renderBitacora();
     selectBitEq(eqId);
-    try { flashCard('#bitEqList .list-card[data-bit-eq="' + eqId + '"]'); } catch (e3) {}
-  }, 80);
+    try {
+      var card = document.querySelector('#bitEqList .list-card[data-bit-eq="' + eqId + '"]');
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        flashCard(card);
+      }
+    } catch (e3) {}
+  }, 100);
 }
 function printBitEqById(eqId) {
   var eq = bitGetEq(eqId);
