@@ -1923,6 +1923,15 @@ header #empresaSelect{
         <input type="hidden" id="bitClienteId" value="">
         <div id="bitClienteDrop" class="dropdown"></div>
       </div>
+      <div id="bitPdfLinkBox" style="display:none;margin-top:6px">
+        <div class="label" style="margin-bottom:4px">📄 Link PDF hoja de vida (GitHub / visor)</div>
+        <div style="display:flex;gap:6px;align-items:stretch">
+          <input id="bitPdfUrl" placeholder="https://docs.google.com/viewer?url=https://raw.githubusercontent.com/..." style="flex:1;min-width:0">
+          <button type="button" class="sm success" id="btnBitSavePdfUrl" title="Guardar link del cliente">💾</button>
+          <button type="button" class="sm success" id="btnBitSharePdf" title="WhatsApp con link PDF">💬</button>
+        </div>
+        <p class="hint" style="margin:4px 0 0">Pega el link del PDF en GitHub/visor y guarda. 💬 lo envía al cliente.</p>
+      </div>
     </div>
 
     <!-- Formulario equipo -->
@@ -4261,6 +4270,7 @@ function loadFromObj(obj) {
     id: +c.id, nombre: c.nombre || '', documento: c.documento || '',
     direccion: c.direccion || '', telefono: c.telefono || '', email: c.email || '',
     obs: c.obs || '',
+    bitacoraPdfUrl: c.bitacoraPdfUrl || c.pdfBitacora || '',
     fecha: c.fecha || today(),
     empresa: (c.empresa === EMPRESA_PERFUMES || c.empresa === 'perfumes') ? EMPRESA_PERFUMES : EMPRESA_ATCB
   }));
@@ -6430,7 +6440,7 @@ btnSaveCli.onclick = async () => {
     if (i >= 0) {
       // Compartido: no atar a una sola empresa
       const prev = clients[i] || {};
-      clients[i] = { id: editingCliId, ...data };
+      clients[i] = { id: editingCliId, bitacoraPdfUrl: prev.bitacoraPdfUrl || '', ...data };
       try { delete clients[i].empresa; } catch (e0) {}
     }
   } else {
@@ -13373,6 +13383,56 @@ function bitSetCliente(id, label) {
   if (h) h.value = id ? String(id) : '';
   if (inp) inp.value = label || '';
   if (drop) drop.classList.remove('open');
+  try { bitSyncPdfUrlField(); } catch (e) {}
+}
+function bitSyncPdfUrlField() {
+  var box = document.getElementById('bitPdfLinkBox');
+  var inp = document.getElementById('bitPdfUrl');
+  var id = bitClienteId();
+  if (!box || !inp) return;
+  if (!id) { box.style.display = 'none'; inp.value = ''; return; }
+  box.style.display = '';
+  var c = bitFindCliente(id);
+  inp.value = (c && c.bitacoraPdfUrl) ? c.bitacoraPdfUrl : '';
+}
+async function bitSavePdfUrl() {
+  var id = bitClienteId();
+  if (!id) return toast('Selecciona un cliente');
+  var i = (clients || []).findIndex(function (x) { return +x.id === +id; });
+  if (i < 0) return toast('Cliente no encontrado');
+  var url = ((document.getElementById('bitPdfUrl') || {}).value || '').trim();
+  clients[i].bitacoraPdfUrl = url;
+  try { await autoSave(); } catch (e) {}
+  toast(url ? 'Link PDF guardado' : 'Link PDF quitado');
+}
+function bitShareClientePdf() {
+  var id = bitClienteId();
+  if (!id) return toast('Selecciona un cliente');
+  var cli = bitFindCliente(id);
+  if (!cli) return toast('Cliente no encontrado');
+  var pdfUrl = (cli.bitacoraPdfUrl || ((document.getElementById('bitPdfUrl') || {}).value || '')).trim();
+  if (!pdfUrl) return toast('Guarda primero el link del PDF del cliente');
+  var emp = empCfg(EMPRESA_ATCB);
+  var lines = [
+    'Hola' + (cli.nombre ? (' ' + cli.nombre) : '') + ',',
+    '',
+    'Le compartimos la *hoja de vida técnica* de los equipos de refrigeración de su establecimiento (monitoreo de cadena de frío).',
+    '',
+    '📄 Puede consultarla aquí:',
+    pdfUrl,
+    '',
+    'Quedamos atentos para cualquier visita o mantenimiento.',
+    '',
+    (emp.label || 'AtcbOficial') + (emp.tel ? (' · ' + emp.tel) : '')
+  ];
+  var msg = lines.join('\n');
+  var base = waChatUrl(cli.telefono);
+  if (!base) {
+    toast('Sin teléfono válido · se abre WhatsApp sin número');
+    window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+    return;
+  }
+  window.open(base + '?text=' + encodeURIComponent(msg), '_blank');
 }
 
 function bitGetEq(id) {
@@ -14313,7 +14373,13 @@ function bitRecordar(eqId) {
   if (bitEqOverdueLect(eq)) {
     lines.push('⚠ Lectura de parámetros pendiente' + (proxL ? (' (programada para ' + proxL + ')') : '') + '.');
   }
-  lines.push('', 'Quedamos atentos para coordinar la visita.', '', (emp.label || 'AtcbOficial') + (emp.tel ? (' · ' + emp.tel) : ''));
+    var pdfUrl = (cli.bitacoraPdfUrl || '').trim();
+  if (pdfUrl) {
+    lines.push('');
+    lines.push('📄 *Hoja de vida técnica de sus equipos* (cadena de frío):');
+    lines.push(pdfUrl);
+  }
+lines.push('', 'Quedamos atentos para coordinar la visita.', '', (emp.label || 'AtcbOficial') + (emp.tel ? (' · ' + emp.tel) : ''));
   var msg = lines.join('\n');
   var base = waChatUrl(cli.telefono);
   if (!base) {
@@ -14370,6 +14436,8 @@ function bindBitacoraUI() {
     var b = document.getElementById(id);
     if (b && !b._bitBound) { b._bitBound = true; b.onclick = fn; }
   }
+  on('btnBitSavePdfUrl', function () { bitSavePdfUrl(); });
+  on('btnBitSharePdf', function () { bitShareClientePdf(); });
   on('btnBitNewEq', function () { openBitEqForm(true); });
   on('btnBitSaveEq', function () { saveBitEq(); });
   on('btnBitCancelEq', function () { closeBitEqForm(); });
