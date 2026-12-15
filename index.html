@@ -1911,15 +1911,17 @@ header #empresaSelect{
     </details>
 
     <div class="card">
-      <div class="section-title" style="margin:0 0 8px">👤 Cliente / carnicería</div>
+      <div style="display:flex;align-items:center;gap:8px;margin:0 0 8px;flex-wrap:wrap">
+        <div class="section-title" style="margin:0;flex:1;min-width:120px">👤 Cliente / carnicería</div>
+        <div style="display:flex;gap:6px;flex-shrink:0">
+          <button type="button" class="sm success" id="btnBitNewEq">➕ Equipo</button>
+          <button type="button" class="sm print" id="btnBitPdfCliente" title="PDF hoja de vida del cliente">🖨️ PDF</button>
+        </div>
+      </div>
       <div class="search-wrap" style="margin-bottom:8px">
         <input id="bitClienteSearch" placeholder="🔍 Nombre o documento del cliente…" autocomplete="off" style="width:100%">
         <input type="hidden" id="bitClienteId" value="">
         <div id="bitClienteDrop" class="dropdown"></div>
-      </div>
-      <div class="actions" style="grid-template-columns:1fr 1fr;gap:6px">
-        <button type="button" class="sm success" id="btnBitNewEq">➕ Equipo</button>
-        <button type="button" class="sm print" id="btnBitPdfCliente" title="PDF hoja de vida del cliente">🖨️ PDF cliente</button>
       </div>
     </div>
 
@@ -9984,14 +9986,31 @@ function refreshAll() {
   try { renderHomeFx(); renderFxArchivo(); } catch (e) {}
 }
 
-/* Back gesture trap */
+/* Back gesture trap: 1) cierra nodal/modal 2) si no hay modal, va a Inicio (no sale de la app) */
 (function trapBack() {
   function push() { try { history.pushState({ app: 'facturador' }, '', location.href); } catch (e) {} }
+  function anyOpenModal() {
+    return document.querySelector('.modal-overlay.open');
+  }
+  function closeTopModal() {
+    var m = anyOpenModal();
+    if (!m) return false;
+    // Preferir cierre oficial del detalle
+    if (m.id === 'invDetailModal' && typeof closeInvDetail === 'function') {
+      try { closeInvDetail(); } catch (e) { m.classList.remove('open'); }
+      return true;
+    }
+    m.classList.remove('open');
+    return true;
+  }
   push(); push();
   window.addEventListener('popstate', function () {
     push();
-    const active = document.querySelector('.view.active');
-    if (active && active.id !== 'home') show('home');
+    if (closeTopModal()) return;
+    var active = document.querySelector('.view.active');
+    if (active && active.id !== 'home') {
+      try { show('home'); } catch (e) {}
+    }
   });
 })();
 
