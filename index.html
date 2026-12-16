@@ -1967,7 +1967,6 @@ header #empresaSelect{
         <input id="bitEqUbicacion" placeholder="Ubicación en el local">
         <input id="bitEqCapacidad" placeholder="Capacidad">
       </div>
-      <input id="bitEqAmperaje" placeholder="Amperaje nominal" style="margin-bottom:6px;width:100%">
       <!-- campos ocultos compatibilidad datos antiguos -->
       <input type="hidden" id="bitEqSerie" value="">
       <input type="hidden" id="bitEqRefrigerante" value="">
@@ -2151,9 +2150,18 @@ header #empresaSelect{
           <button type="button" class="sm danger" id="pImgClear">🗑️ Quitar imagen</button>
         </div>
       </div>
-      <input type="url" id="pFichaTecnicaUrl" placeholder="https://... imagen ficha técnica" autocomplete="off" style="margin-bottom:6px">
-      <input id="pFamilia" placeholder="Familia olfativa (amaderado, cítrico, dulce…)" style="margin-bottom:6px" autocomplete="off">
       <textarea id="pObs" placeholder="Observaciones, notas…" style="margin-bottom:6px;min-height:56px"></textarea>
+      <div id="prodProvBox" style="margin:8px 0;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--card2)">
+        <div class="section-title" style="font-size:13px;margin:0 0 8px">🏭 Proveedores que lo ofrecen</div>
+        <div id="prodProvList"></div>
+        <div class="grid2" style="margin-top:8px;gap:6px">
+          <select id="prodProvSelect" style="margin:0">
+            <option value="">Elegir proveedor...</option>
+          </select>
+          <input id="prodProvPrecio" type="number" min="0" step="0.0001" placeholder="Precio de ese proveedor">
+        </div>
+        <button type="button" class="sm success" id="btnAddProdProv" style="width:100%;margin-top:6px">➕ Agregar proveedor</button>
+      </div>
       <div id="prodLabBox" style="display:none;margin:8px 0;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--card2)">
         <div class="section-title" style="font-size:13px;margin:0 0 8px">🔬 Fórmula laboratorio</div>
         <div class="grid2" style="margin-bottom:8px">
@@ -3650,12 +3658,8 @@ function applyEmpresaUI() {
   // Stock form: familia olfativa solo Perfumes; placeholders según empresa
   try {
     const isPerf = activeEmpresa === EMPRESA_PERFUMES;
-    const pFam = document.getElementById('pFamilia');
-    const pObs = document.getElementById('pObs');
-    const stockSearch = document.getElementById('stockSearch');
-    if (pFam) pFam.style.display = isPerf ? '' : 'none';
-    const pFicha = document.getElementById('pFichaTecnicaUrl');
-    if (pFicha) pFicha.style.display = isPerf ? '' : 'none';
+    /* pFamilia / pFichaTecnica solo en insumos, no en stock */
+
     if (pObs) pObs.placeholder = isPerf
       ? 'Característica del perfume'
       : 'Observaciones, notas…';
@@ -4238,6 +4242,9 @@ function loadFromObj(obj) {
       img: (typeof p.img === 'string' && p.img.indexOf('http') === 0) ? p.img : '',
       fichaTecnica: normImgUrl(p.fichaTecnica || p.imgFichaTecnica || ''),
       familia: p.familia || p.familiaOlfativa || '',
+      proveedores: Array.isArray(p.proveedores) ? p.proveedores.map(function (pv) {
+        return { id: +pv.id, nombre: pv.nombre || '', precio: +pv.precio || 0 };
+      }) : [],
       obs: p.obs || '',
       empresa: (p.empresa === EMPRESA_PERFUMES || p.empresa === 'perfumes') ? EMPRESA_PERFUMES : EMPRESA_ATCB
     };
@@ -5854,6 +5861,7 @@ function startLabNewCap(id) {
 function openProdForm(title) {
   document.getElementById('prodFormTitle').textContent = title || 'Producto';
   prodForm.classList.add('open');
+  try { renderProdProvOffers(); } catch (e) {}
   scrollToEdit('prodForm');
   setTimeout(() => { try { pName.focus(); } catch (e) {} }, 280);
 }
@@ -5923,6 +5931,8 @@ async function editProd(id) {
   if (pFamEl) pFamEl.value = p.familia || p.familiaOlfativa || '';
   const pObsEl = document.getElementById('pObs');
   if (pObsEl) pObsEl.value = p.obs || '';
+  prodProvOffers = (p.proveedores || []).map(pv => ({ id: +pv.id, nombre: pv.nombre || '', precio: +pv.precio || 0 }));
+  try { renderProdProvOffers(); } catch (eP) {}
 
   // Perfume con capacidades: editar UNA capacidad (modal si hay varias)
   if (isPerf && capKeys.length > 0) {
@@ -6088,10 +6098,13 @@ btnSaveProd.onclick = async () => {
     prev.stock = +pStock.value || 0;
     prev.fecha = fecha;
     prev.obs = obs;
-    prev.familia = (typeof familia !== 'undefined' ? familia : ((document.getElementById('pFamilia') || {}).value || '').trim());
+    prev.familia = prev.familia || '';
     prev.codigo = codigo;
     prev.img = img || '';
-    prev.fichaTecnica = fichaTecnica || prev.fichaTecnica || '';
+    prev.fichaTecnica = prev.fichaTecnica || '';
+    prev.proveedores = (prodProvOffers || []).map(pv => ({
+      id: +pv.id, nombre: pv.nombre || '', precio: +pv.precio || 0
+    }));
     products[i] = prev;
     const sel = document.getElementById('pLabML');
     if (sel) sel.disabled = false;
@@ -6107,6 +6120,7 @@ btnSaveProd.onclick = async () => {
     name = basePerfumeName(name) || name;
   }
 
+  const prevProd = editingProdId ? ((products.find(x => +x.id === +editingProdId) || {})) : {};
   const data = {
     name,
     compra,
@@ -6114,10 +6128,13 @@ btnSaveProd.onclick = async () => {
     stock: +pStock.value || 0,
     fecha,
     obs,
-    familia: (typeof familia !== 'undefined' ? familia : ((document.getElementById('pFamilia') || {}).value || '').trim()),
+    familia: prevProd.familia || '',
     codigo,
     img: img || '',
-    fichaTecnica: fichaTecnica || (editingProdId ? ((products.find(x => +x.id === +editingProdId) || {}).fichaTecnica || '') : ''),
+    fichaTecnica: prevProd.fichaTecnica || '',
+    proveedores: (prodProvOffers || []).map(pv => ({
+      id: +pv.id, nombre: pv.nombre || '', precio: +pv.precio || 0
+    })),
     empresa: activeEmpresa
   };
   if (lab) data.lab = lab;
@@ -11538,6 +11555,54 @@ function addInsProvOffer() {
   renderInsProvOffers();
 }
 
+let prodProvOffers = []; // [{id, nombre, precio}] proveedores del producto en edición
+
+function fillProdProvSelect() {
+  const sel = document.getElementById('prodProvSelect');
+  if (!sel) return;
+  const used = new Set((prodProvOffers || []).map(x => +x.id));
+  const rows = (proveedores || [])
+    .filter(v => (v.empresa || EMPRESA_ATCB) === activeEmpresa)
+    .filter(v => !used.has(+v.id))
+    .sort((a,b) => (a.nombre || '').localeCompare(b.nombre || ''));
+  sel.innerHTML = '<option value="">Elegir proveedor...</option>' +
+    rows.map(v => `<option value="${v.id}">${escapeHtml(v.nombre)}</option>`).join('');
+}
+function renderProdProvOffers() {
+  const el = document.getElementById('prodProvList');
+  if (!el) return;
+  if (!(prodProvOffers || []).length) {
+    el.innerHTML = '<div class="empty" style="padding:6px">Sin proveedores vinculados</div>';
+    fillProdProvSelect();
+    return;
+  }
+  el.innerHTML = prodProvOffers.map((pv, idx) => {
+    const prov = (proveedores || []).find(x => +x.id === +pv.id);
+    const name = (prov && prov.nombre) || pv.nombre || ('Prov #' + pv.id);
+    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px">
+      <span>🏭 ${escapeHtml(name)} · <strong>${money(pv.precio)}</strong></span>
+      <button type="button" class="sm danger" onclick="removeProdProvOffer(${idx})">✕</button>
+    </div>`;
+  }).join('');
+  fillProdProvSelect();
+}
+function removeProdProvOffer(idx) {
+  prodProvOffers.splice(idx, 1);
+  renderProdProvOffers();
+}
+function addProdProvOffer() {
+  const sel = document.getElementById('prodProvSelect');
+  const precEl = document.getElementById('prodProvPrecio');
+  if (!sel || !sel.value) return toast('Elige un proveedor');
+  const id = +sel.value;
+  const precio = parseFloat(precEl && precEl.value) || 0;
+  if (prodProvOffers.some(x => +x.id === id)) return toast('Ese proveedor ya está agregado');
+  const prov = (proveedores || []).find(x => +x.id === id);
+  prodProvOffers.push({ id, nombre: (prov && prov.nombre) || '', precio });
+  if (precEl) precEl.value = '';
+  renderProdProvOffers();
+}
+
 
 async function copyFichaLink(url) {
   const value = String(url || '').trim();
@@ -12344,6 +12409,8 @@ function clearLab() {
   const sIns = document.getElementById('insSearch');
   const fCat = document.getElementById('insFilterCat');
   const bAddP = document.getElementById('btnAddInsProv');
+  const bAddPP = document.getElementById('btnAddProdProv');
+  if (bAddPP) bAddPP.onclick = () => addProdProvOffer();
   if (bNew) bNew.onclick = () => openInsForm(true);
   const insCatEl = document.getElementById('insCat');
   if (insCatEl && !insCatEl._codeBound) {
@@ -13631,7 +13698,6 @@ function showBitDetalle(id) {
     if (eq.refrigerante) parts.push('Gas ' + escapeHtml(eq.refrigerante));
     if (eq.capacidad) parts.push(escapeHtml(eq.capacidad));
     if (eq.voltaje) parts.push(escapeHtml(eq.voltaje));
-    if (eq.amperajeNominal) parts.push(escapeHtml(eq.amperajeNominal) + ' A');
     if (eq.ubicacion) parts.push('📍 ' + escapeHtml(eq.ubicacion));
     if (eq.fechaInstalacion) parts.push('Inst. ' + escapeHtml(eq.fechaInstalacion));
     info.innerHTML = parts.join(' · ');
@@ -13658,7 +13724,7 @@ function openBitEqForm(isNew) {
     document.getElementById('bitEqRefrigerante').value = '';
     document.getElementById('bitEqCapacidad').value = '';
     document.getElementById('bitEqVoltaje').value = '';
-    document.getElementById('bitEqAmperaje').value = '';
+    var _ba = document.getElementById('bitEqAmperaje'); if (_ba) _ba.value = '';
     document.getElementById('bitEqFechaInst').value = '';
     document.getElementById('bitEqPiezas').value = '';
     document.getElementById('bitEqNotas').value = '';
@@ -13684,7 +13750,7 @@ function editBitEq(id) {
   document.getElementById('bitEqRefrigerante').value = eq.refrigerante || '';
   document.getElementById('bitEqCapacidad').value = eq.capacidad || '';
   document.getElementById('bitEqVoltaje').value = eq.voltaje || '';
-  document.getElementById('bitEqAmperaje').value = eq.amperajeNominal || '';
+  var _ba2 = document.getElementById('bitEqAmperaje'); if (_ba2) _ba2.value = eq.amperajeNominal || '';
   document.getElementById('bitEqFechaInst').value = eq.fechaInstalacion || '';
   document.getElementById('bitEqPiezas').value = eq.piezas || '';
   document.getElementById('bitEqNotas').value = eq.notas || '';
