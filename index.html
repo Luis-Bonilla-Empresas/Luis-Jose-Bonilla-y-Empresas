@@ -1993,6 +1993,7 @@ header #empresaSelect{
       <div class="card" style="border-color:var(--emp-border,var(--accent))">
         <div class="section-title" style="margin:0 0 6px">📋 <span id="bitDetNombre">Equipo</span></div>
         <div class="actions" style="grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px">
+          <button type="button" class="sm warn" id="btnBitViewEq">👀 Ver</button>
           <button type="button" class="sm warn" id="btnBitEditEq">✏️ Editar</button>
           <button type="button" class="sm print" id="btnBitPdfEq">🖨️ PDF equipo</button>
           <button type="button" class="sm danger" id="btnBitDelEq">🗑️</button>
@@ -14368,30 +14369,37 @@ function viewBitClientePend(clienteId) {
       '<button type="button" class="sm danger" onclick="closeInvDetail()" title="Cerrar">❌</button>';
   }
   var html = '';
-  if (cli) {
-    html += '<div class="d-row"><strong>Cliente:</strong> ' + escapeHtml(cli.nombre || '') + '</div>';
-    if (cli.documento) html += '<div class="d-row"><strong>Doc:</strong> ' + escapeHtml(cli.documento) + '</div>';
-    if (cli.telefono) html += '<div class="d-row"><strong>Tel:</strong> ' + escapeHtml(cli.telefono) + '</div>';
-    if (cli.direccion) html += '<div class="d-row"><strong>Dir:</strong> ' + escapeHtml(cli.direccion) + '</div>';
+  html += bitModalSep('👤 Cliente');
+  html += bitModalField('👤', 'Nombre', cli && cli.nombre);
+  html += bitModalField('🪪', 'Documento', cli && cli.documento);
+  html += bitModalField('📞', 'Teléfono', cli && cli.telefono);
+  html += bitModalField('📍', 'Dirección', cli && cli.direccion, { pre: true });
+  if (cli && cli.bitacoraPdfUrl) {
+    html += '<div class="d-row" style="margin-top:6px">📄 <strong>PDF hoja de vida:</strong> ' +
+      '<a href="' + escapeHtml(cli.bitacoraPdfUrl) + '" target="_blank" rel="noopener" style="color:var(--accent)">abrir</a></div>';
   }
-  html += '<div class="d-row" style="margin-top:10px"><strong>⚠ Equipos pendientes (' + pend.length + ')</strong></div>';
+  html += bitModalSep('⚠ Equipos pendientes (' + pend.length + ')');
+  if (!pend.length) {
+    html += '<div class="d-row" style="color:var(--muted)">Sin pendientes</div>';
+  }
   pend.forEach(function (it) {
     var tags = [];
-    if (it.odA) tags.push('Asist. vencida' + (it.proxA ? (' ' + it.proxA) : ''));
-    if (it.odL) tags.push('Lect. vencida' + (it.proxL ? (' ' + it.proxL) : ''));
-    html += '<div class="list-card" style="margin:8px 0;border-color:var(--red)">' +
-      '<div class="title">' + escapeHtml(it.eq.nombre || 'Equipo') + '</div>' +
-      '<div class="line">' + escapeHtml(bitTipoLabel(it.eq.tipo)) +
-        (it.eq.ubicacion ? (' · 📍 ' + escapeHtml(it.eq.ubicacion)) : '') + '</div>' +
-      '<div class="line" style="color:var(--red)">⚠ ' + escapeHtml(tags.join(' · ')) + '</div>' +
-      '<div class="row-actions" style="margin-top:6px">' +
-        '<button type="button" class="sm warn" onclick="viewBitDetail(' + it.eq.id + ')">👀</button>' +
-        '<button type="button" class="sm warn" onclick="goBitEq(' + it.eq.id + ');closeInvDetail()">📍</button>' +
+    if (it.odA) tags.push('Asist. vencida' + (it.proxA ? (' (' + it.proxA + ')') : ''));
+    if (it.odL) tags.push('Lect. vencida' + (it.proxL ? (' (' + it.proxL + ')') : ''));
+    html += '<div style="margin:10px 0;padding:12px;border-radius:12px;border:1px solid var(--red);background:#1a1214">';
+    html += '<div class="d-row"><strong>🧊 ' + escapeHtml(it.eq.nombre || 'Equipo') + '</strong></div>';
+    html += '<div class="d-row" style="margin-top:4px">' + escapeHtml(bitTipoLabel(it.eq.tipo)) +
+      (it.eq.ubicacion ? (' · 📍 ' + escapeHtml(it.eq.ubicacion)) : '') + '</div>';
+    html += '<div class="d-row" style="color:var(--red);margin-top:4px">⚠ ' + escapeHtml(tags.join(' · ')) + '</div>';
+    html += '<div class="row-actions" style="margin-top:8px">' +
+      '<button type="button" class="sm warn" onclick="viewBitDetail(' + it.eq.id + ')">👀 Ver equipo</button>' +
+      '<button type="button" class="sm warn" onclick="goBitEq(' + it.eq.id + ');closeInvDetail()">📍 Ir</button>' +
       '</div></div>';
   });
   body.innerHTML = html;
   modal.classList.add('open');
 }
+
 function renderHomeBitPend() {
   var box = document.getElementById('homeBitPend');
   var list = document.getElementById('homeBitPendList');
@@ -14448,6 +14456,23 @@ function renderHomeBitPend() {
   }).join('');
 }
 
+function bitModalField(emoji, label, value, opts) {
+  opts = opts || {};
+  if (value == null || value === '') return '';
+  var v = String(value);
+  if (opts.pre || /\n/.test(v) || v.length > 80) {
+    return '<div class="d-row" style="margin-top:8px">' + (emoji ? emoji + ' ' : '') +
+      '<strong>' + escapeHtml(label) + '</strong></div>' +
+      '<div style="white-space:pre-wrap;line-height:1.5;margin:4px 0 10px;padding:10px;border-radius:10px;background:#0e151d;border:1px solid var(--border);font-size:13px">' +
+      escapeHtml(v) + '</div>';
+  }
+  return '<div class="d-row">' + (emoji ? emoji + ' ' : '') +
+    '<strong>' + escapeHtml(label) + ':</strong> ' + escapeHtml(v) + '</div>';
+}
+function bitModalSep(title) {
+  return '<div style="margin:14px 0 8px;padding-top:10px;border-top:1px solid var(--border);font-weight:700;font-size:13px;color:var(--accent)">' +
+    escapeHtml(title) + '</div>';
+}
 function viewBitDetail(eqId) {
   var eq = bitGetEq(eqId);
   if (!eq) return toast('Equipo no encontrado');
@@ -14467,62 +14492,81 @@ function viewBitDetail(eqId) {
       '<button type="button" class="sm danger" id="btnCloseInvDetail" title="Cerrar" onclick="closeInvDetail()">❌</button>';
   }
   var html = '';
-  html += '<div class="d-row"><strong>Cliente:</strong> ' + escapeHtml((cli && cli.nombre) || ('#' + (eq.clienteId || ''))) + '</div>';
-  if (cli && cli.documento) html += '<div class="d-row"><strong>Doc:</strong> ' + escapeHtml(cli.documento) + '</div>';
-  if (cli && cli.telefono) html += '<div class="d-row"><strong>Tel:</strong> ' + escapeHtml(cli.telefono) + '</div>';
-  if (cli && cli.direccion) html += '<div class="d-row"><strong>Dir:</strong> ' + escapeHtml(cli.direccion) + '</div>';
-  html += '<div class="d-row" style="margin-top:8px"><strong>Equipo:</strong> ' + escapeHtml(eq.nombre || '') + '</div>';
-  html += '<div class="d-row"><strong>Tipo:</strong> ' + escapeHtml(bitTipoLabel(eq.tipo)) +
-    (eq.activo === false ? ' · <span style="color:var(--red)">Inactivo</span>' : ' · Activo') + '</div>';
-  if (eq.marca || eq.modelo) html += '<div class="d-row"><strong>Marca/modelo:</strong> ' + escapeHtml([eq.marca, eq.modelo].filter(Boolean).join(' ')) + '</div>';
-  if (eq.ubicacion) html += '<div class="d-row"><strong>Ubicación:</strong> ' + escapeHtml(eq.ubicacion) + '</div>';
-  if (eq.capacidad) html += '<div class="d-row"><strong>Capacidad:</strong> ' + escapeHtml(eq.capacidad) + '</div>';
-  if (eq.amperajeNominal) html += '<div class="d-row"><strong>Amperaje:</strong> ' + escapeHtml(eq.amperajeNominal) + '</div>';
-  if (eq.piezas) html += '<div class="d-row"><strong>Piezas:</strong> ' + escapeHtml(eq.piezas) + '</div>';
-  if (eq.notas) html += '<div class="d-row"><strong>Notas:</strong> ' + escapeHtml(eq.notas) + '</div>';
+  html += bitModalSep('👤 Cliente');
+  html += bitModalField('👤', 'Nombre', cli && cli.nombre);
+  html += bitModalField('🪪', 'Documento', cli && cli.documento);
+  html += bitModalField('📞', 'Teléfono', cli && cli.telefono);
+  html += bitModalField('📍', 'Dirección', cli && cli.direccion, { pre: true });
+
+  html += bitModalSep('🧊 Equipo');
+  html += bitModalField('🏷️', 'Nombre', eq.nombre);
+  html += bitModalField('📦', 'Tipo', bitTipoLabel(eq.tipo) + (eq.activo === false ? ' · Inactivo' : ' · Activo'));
+  html += bitModalField('🏭', 'Marca / modelo', [eq.marca, eq.modelo].filter(Boolean).join(' '));
+  html += bitModalField('🔢', 'N° serie', eq.serie);
+  html += bitModalField('📍', 'Ubicación', eq.ubicacion);
+  html += bitModalField('❄️', 'Refrigerante', eq.refrigerante);
+  html += bitModalField('📐', 'Capacidad', eq.capacidad);
+  html += bitModalField('⚡', 'Voltaje', eq.voltaje);
+  html += bitModalField('🔌', 'Amperaje nominal', eq.amperajeNominal);
+  html += bitModalField('📅', 'Fecha instalación', eq.fechaInstalacion);
+  html += bitModalField('🧩', 'Piezas y materiales', eq.piezas, { pre: true });
+  html += bitModalField('📝', 'Notas', eq.notas, { pre: true });
+
   var proxA = bitProximaAsist(eq);
   var proxL = bitProximaLect(eq);
-  html += '<div class="d-row" style="margin-top:8px"><strong>Próx. asistencia:</strong> ' + escapeHtml(proxA || '—') +
+  html += bitModalSep('📅 Programación');
+  html += '<div class="d-row">🔧 <strong>Próx. asistencia:</strong> ' + escapeHtml(proxA || '—') +
     (proxA && bitIsOverdueDate(proxA) ? ' <span style="color:var(--red)">⚠ vencida</span>' : '') + '</div>';
-  html += '<div class="d-row"><strong>Próx. lectura:</strong> ' + escapeHtml(proxL || '—') +
+  html += '<div class="d-row">📊 <strong>Próx. lectura:</strong> ' + escapeHtml(proxL || '—') +
     (proxL && bitIsOverdueDate(proxL) ? ' <span style="color:var(--red)">⚠ vencida</span>' : '') + '</div>';
+
   var asist = (eq.asistencias || []).slice().sort(function (a, b) {
     return String(b.fecha || '').localeCompare(String(a.fecha || ''));
   });
-  html += '<div class="d-row" style="margin-top:10px"><strong>🔧 Asistencias (' + asist.length + ')</strong></div>';
-  if (asist.length) {
-    html += '<table><thead><tr><th>Fecha</th><th>Tipo</th><th>Descripción</th><th>Costo</th></tr></thead><tbody>';
-    asist.forEach(function (a) {
-      html += '<tr><td>' + escapeHtml(a.fecha || '') + '</td><td>' + escapeHtml(bitAsistLabel(a.tipo)) +
-        '</td><td>' + escapeHtml(a.descripcion || '') + '</td><td>' +
-        (a.costo ? ('$ ' + formatMoneyInput(a.costo)) : '') + '</td></tr>';
-    });
-    html += '</tbody></table>';
+  html += bitModalSep('🔧 Asistencias (' + asist.length + ')');
+  if (!asist.length) {
+    html += '<div class="d-row" style="color:var(--muted)">Sin asistencias registradas</div>';
   } else {
-    html += '<div class="d-row" style="color:var(--muted)">Sin asistencias</div>';
+    asist.forEach(function (a, idx) {
+      html += '<div style="margin:8px 0;padding:10px;border-radius:10px;border:1px solid var(--border);background:#0e151d">';
+      html += '<div class="d-row"><strong>#' + (idx + 1) + '</strong> · ' + escapeHtml(a.fecha || '') +
+        ' · ' + escapeHtml(bitAsistLabel(a.tipo)) +
+        (a.costo ? (' · $ ' + formatMoneyInput(a.costo)) : '') + '</div>';
+      if (a.descripcion) {
+        html += '<div style="white-space:pre-wrap;line-height:1.45;margin-top:6px;font-size:13px">' +
+          escapeHtml(a.descripcion) + '</div>';
+      }
+      html += '</div>';
+    });
   }
+
   var lect = (eq.lecturas || []).slice().sort(function (a, b) {
     return String(b.fecha || '').localeCompare(String(a.fecha || ''));
   });
-  html += '<div class="d-row" style="margin-top:10px"><strong>📊 Lecturas (' + lect.length + ')</strong></div>';
-  if (lect.length) {
-    html += '<table><thead><tr><th>Fecha</th><th>Temp</th><th>Amp</th><th>P↑</th><th>P↓</th><th>kWh</th><th>Obs</th></tr></thead><tbody>';
-    lect.forEach(function (l) {
-      html += '<tr><td>' + escapeHtml(l.fecha || '') + '</td>' +
-        '<td>' + (l.temperatura != null ? escapeHtml(String(l.temperatura)) : '') + '</td>' +
-        '<td>' + (l.amperaje != null ? escapeHtml(String(l.amperaje)) : '') + '</td>' +
-        '<td>' + (l.presionAlta != null ? escapeHtml(String(l.presionAlta)) : '') + '</td>' +
-        '<td>' + (l.presionBaja != null ? escapeHtml(String(l.presionBaja)) : '') + '</td>' +
-        '<td>' + (l.consumoKwh != null ? escapeHtml(String(l.consumoKwh)) : '') + '</td>' +
-        '<td>' + escapeHtml(l.observaciones || '') + '</td></tr>';
-    });
-    html += '</tbody></table>';
+  html += bitModalSep('📊 Lecturas (' + lect.length + ')');
+  if (!lect.length) {
+    html += '<div class="d-row" style="color:var(--muted)">Sin lecturas registradas</div>';
   } else {
-    html += '<div class="d-row" style="color:var(--muted)">Sin lecturas</div>';
+    lect.forEach(function (l, idx) {
+      html += '<div style="margin:8px 0;padding:10px;border-radius:10px;border:1px solid var(--border);background:#0e151d">';
+      html += '<div class="d-row"><strong>#' + (idx + 1) + '</strong> · ' + escapeHtml(l.fecha || '') + '</div>';
+      var bits = [];
+      if (l.temperatura != null && l.temperatura !== '') bits.push('Temp ' + l.temperatura + ' °C');
+      if (l.amperaje != null && l.amperaje !== '') bits.push('Amp ' + l.amperaje);
+      if (l.presionAlta != null && l.presionAlta !== '') bits.push('P↑ ' + l.presionAlta);
+      if (l.presionBaja != null && l.presionBaja !== '') bits.push('P↓ ' + l.presionBaja);
+      if (l.consumoKwh != null && l.consumoKwh !== '') bits.push(l.consumoKwh + ' kWh');
+      if (bits.length) html += '<div class="d-row" style="margin-top:4px">' + escapeHtml(bits.join(' · ')) + '</div>';
+      if (l.programacion) html += bitModalField('⚙️', 'Programación', l.programacion, { pre: true });
+      if (l.observaciones) html += bitModalField('📝', 'Observaciones', l.observaciones, { pre: true });
+      html += '</div>';
+    });
   }
+
   body.innerHTML = html;
   modal.classList.add('open');
 }
+
 
 function goBitEq(eqId) {
   var eq = bitGetEq(eqId);
@@ -14647,6 +14691,7 @@ function bindBitacoraUI() {
   on('btnBitNewEq', function () { openBitEqForm(true); });
   on('btnBitSaveEq', function () { saveBitEq(); });
   on('btnBitCancelEq', function () { closeBitEqForm(); });
+  on('btnBitViewEq', function () { if (bitSelectedEqId) viewBitDetail(bitSelectedEqId); });
   on('btnBitEditEq', function () { editBitEq(bitSelectedEqId); });
   on('btnBitDelEq', function () { delBitEq(bitSelectedEqId); });
   on('btnBitPdfCliente', function () { printBitacoraCliente(); });
