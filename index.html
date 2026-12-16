@@ -909,6 +909,13 @@ nav button.active{color:var(--accent)}
   #homeBitPendList .list-card{
     margin-bottom: 0;
   }
+  .bit-pend-eq-list{max-height:7.2em;overflow-y:auto;margin-top:6px;padding:4px 0;border-top:1px solid var(--border);-webkit-overflow-scrolling:touch}
+  .bit-pend-eq{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;line-height:1.25;padding:4px 2px;border-bottom:1px solid rgba(255,255,255,.04);cursor:pointer}
+  .bit-pend-eq:last-child{border-bottom:none}
+  .bit-pend-eq:active{opacity:.85}
+  .bit-pend-eq-name{font-weight:600;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+  .bit-pend-eq-tag{color:var(--red);flex-shrink:0;font-size:10px;font-weight:700}
+
   #pendClients:has(.empty),
   #cotizClients:has(.empty),
   #homeBitPendList:has(.empty){
@@ -14173,16 +14180,16 @@ function printBitacoraEquipo() {
 
 
 function collectBitPendientes() {
+  /* Devuelve equipos vencidos (compat) */
   var items = [];
   (bitacoraEquipos || []).forEach(function (eq) {
     if (eq.activo === false) return;
     var odA = bitEqOverdueAsist(eq);
     var odL = bitEqOverdueLect(eq);
     if (!odA && !odL) return;
-    var cli = bitFindCliente(eq.clienteId);
     items.push({
       eq: eq,
-      cli: cli,
+      cli: bitFindCliente(eq.clienteId),
       odA: odA,
       odL: odL,
       proxA: bitProximaAsist(eq),
@@ -14196,6 +14203,143 @@ function collectBitPendientes() {
   });
   return items;
 }
+function collectBitPendientesPorCliente() {
+  var map = {};
+  collectBitPendientes().forEach(function (it) {
+    var cid = String((it.eq && it.eq.clienteId) || 0);
+    if (!map[cid]) {
+      map[cid] = {
+        clienteId: +cid || 0,
+        cli: it.cli || bitFindCliente(+cid),
+        equipos: []
+      };
+    }
+    map[cid].equipos.push(it);
+  });
+  var groups = Object.keys(map).map(function (k) { return map[k]; });
+  groups.sort(function (a, b) {
+    var na = (a.cli && a.cli.nombre) || '';
+    var nb = (b.cli && b.cli.nombre) || '';
+    return String(na).localeCompare(String(nb), 'es');
+  });
+  return groups;
+}
+function goBitCliente(clienteId) {
+  var cid = +clienteId || 0;
+  if (!cid) return toast('Cliente no encontrado');
+  try {
+    if (activeEmpresa !== EMPRESA_ATCB) {
+      activeEmpresa = EMPRESA_ATCB;
+      applyEmpresaUI();
+      var sel = document.getElementById('empresaSelect');
+      if (sel) sel.value = EMPRESA_ATCB;
+    }
+  } catch (e) {}
+  show('bitacora');
+  setTimeout(function () {
+    var c = bitFindCliente(cid);
+    var label = c ? ((c.nombre || '') + (c.documento ? (' · ' + c.documento) : '')) : '';
+    bitSetCliente(cid, label);
+    bitSelectedEqId = null;
+    closeBitEqForm();
+    renderBitacora();
+    try {
+      var el = document.getElementById('bitEqList');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e2) {}
+  }, 100);
+}
+function printBitClienteById(clienteId) {
+  var cid = +clienteId || 0;
+  var cli = bitFindCliente(cid);
+  var eqs = (bitacoraEquipos || []).filter(function (e) { return +e.clienteId === +cid; });
+  if (!eqs.length) return toast('Sin equipos');
+  var htmlDoc = buildBitacoraPrintHtml({
+    titulo: 'HOJA DE VIDA DE EQUIPOS DE REFRIGERACIÓN',
+    cliente: cli,
+    equipos: eqs
+  });
+  bitOpenPrintWindow(htmlDoc, bitPdfFileName(cli, { nombre: 'hoja-de-vida' }));
+}
+function bitRecordarCliente(clienteId) {
+  var cid = +clienteId || 0;
+  var cli = bitFindCliente(cid);
+  if (!cli) return toast('Cliente no encontrado');
+  var pend = collectBitPendientes().filter(function (it) {
+    return +it.eq.clienteId === +cid;
+  });
+  var emp = empCfg(EMPRESA_ATCB);
+  var lines = [
+    'Hola' + (cli.nombre ? (' ' + cli.nombre) : '') + ',',
+    '',
+    'Le recordamos el seguimiento técnico de equipos de refrigeración en su establecimiento:',
+    ''
+  ];
+  pend.forEach(function (it) {
+    var tags = [];
+    if (it.odA) tags.push('asistencia/mantenimiento');
+    if (it.odL) tags.push('lectura de parámetros');
+    lines.push('• *' + (it.eq.nombre || 'Equipo') + '* — pendiente: ' + tags.join(' y '));
+  });
+  var pdfUrl = (cli.bitacoraPdfUrl || '').trim();
+  if (pdfUrl) {
+    lines.push('');
+    lines.push('📄 Hoja de vida técnica:');
+    lines.push(pdfUrl);
+  }
+  lines.push('', 'Quedamos atentos para coordinar la visita.', '', (emp.label || 'AtcbOficial') + (emp.tel ? (' · ' + emp.tel) : ''));
+  var msg = lines.join('\n');
+  var base = waChatUrl(cli.telefono);
+  if (!base) {
+    toast('Sin teléfono válido · se abre WhatsApp sin número');
+    window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+    return;
+  }
+  window.open(base + '?text=' + encodeURIComponent(msg), '_blank');
+}
+function viewBitClientePend(clienteId) {
+  var cid = +clienteId || 0;
+  var cli = bitFindCliente(cid);
+  var pend = collectBitPendientes().filter(function (it) { return +it.eq.clienteId === +cid; });
+  var modal = document.getElementById('invDetailModal');
+  var title = document.getElementById('invDetailTitle');
+  var body = document.getElementById('invDetailBody');
+  var actions = document.getElementById('invDetailActions');
+  if (!modal || !body) return;
+  if (title) title.textContent = '📓 ' + ((cli && cli.nombre) || ('Cliente #' + cid));
+  if (actions) {
+    actions.innerHTML =
+      '<button type="button" class="sm success" onclick="bitRecordarCliente(' + cid + ')" title="Recordar">💬</button>' +
+      '<button type="button" class="sm print" onclick="printBitClienteById(' + cid + ')" title="PDF">🖨️</button>' +
+      '<button type="button" class="sm success" onclick="bitRecordarCliente(' + cid + ')" title="WhatsApp">📲</button>' +
+      '<button type="button" class="sm warn" onclick="goBitCliente(' + cid + ');closeInvDetail()" title="Ir a bitácora">📍</button>' +
+      '<button type="button" class="sm danger" onclick="closeInvDetail()" title="Cerrar">❌</button>';
+  }
+  var html = '';
+  if (cli) {
+    html += '<div class="d-row"><strong>Cliente:</strong> ' + escapeHtml(cli.nombre || '') + '</div>';
+    if (cli.documento) html += '<div class="d-row"><strong>Doc:</strong> ' + escapeHtml(cli.documento) + '</div>';
+    if (cli.telefono) html += '<div class="d-row"><strong>Tel:</strong> ' + escapeHtml(cli.telefono) + '</div>';
+    if (cli.direccion) html += '<div class="d-row"><strong>Dir:</strong> ' + escapeHtml(cli.direccion) + '</div>';
+  }
+  html += '<div class="d-row" style="margin-top:10px"><strong>⚠ Equipos pendientes (' + pend.length + ')</strong></div>';
+  pend.forEach(function (it) {
+    var tags = [];
+    if (it.odA) tags.push('Asist. vencida' + (it.proxA ? (' ' + it.proxA) : ''));
+    if (it.odL) tags.push('Lect. vencida' + (it.proxL ? (' ' + it.proxL) : ''));
+    html += '<div class="list-card" style="margin:8px 0;border-color:var(--red)">' +
+      '<div class="title">' + escapeHtml(it.eq.nombre || 'Equipo') + '</div>' +
+      '<div class="line">' + escapeHtml(bitTipoLabel(it.eq.tipo)) +
+        (it.eq.ubicacion ? (' · 📍 ' + escapeHtml(it.eq.ubicacion)) : '') + '</div>' +
+      '<div class="line" style="color:var(--red)">⚠ ' + escapeHtml(tags.join(' · ')) + '</div>' +
+      '<div class="row-actions" style="margin-top:6px">' +
+        '<button type="button" class="sm warn" onclick="viewBitDetail(' + it.eq.id + ')">👀</button>' +
+        '<button type="button" class="sm warn" onclick="goBitEq(' + it.eq.id + ');closeInvDetail()">📍</button>' +
+      '</div></div>';
+  });
+  body.innerHTML = html;
+  modal.classList.add('open');
+}
 function renderHomeBitPend() {
   var box = document.getElementById('homeBitPend');
   var list = document.getElementById('homeBitPendList');
@@ -14206,38 +14350,48 @@ function renderHomeBitPend() {
     return;
   }
   if (box) box.style.display = '';
-  var items = collectBitPendientes();
+  var groups = collectBitPendientesPorCliente();
+  var nEq = groups.reduce(function (s, g) { return s + g.equipos.length; }, 0);
   if (title) {
-    title.textContent = '📓 Bitácora pendiente (' + items.length + ')';
-    if (items.length) title.style.color = 'var(--red)';
-    else title.style.color = '';
+    title.textContent = '📓 Bitácora pendiente (' + groups.length + ' cliente' + (groups.length === 1 ? '' : 's') +
+      ' · ' + nEq + ' equipo' + (nEq === 1 ? '' : 's') + ')';
+    title.style.color = groups.length ? 'var(--red)' : '';
   }
-  if (box) {
-    if (items.length) box.setAttribute('open', '');
-  }
-  if (!items.length) {
+  if (box && groups.length) box.setAttribute('open', '');
+  if (!groups.length) {
     list.className = 'empty';
     list.innerHTML = 'Ningún equipo con asistencia o lectura vencida';
     return;
   }
   list.className = '';
-  list.innerHTML = items.map(function (it) {
-    var eq = it.eq;
-    var cliName = (it.cli && it.cli.nombre) ? it.cli.nombre : ('Cliente #' + (eq.clienteId || ''));
-    var tags = [];
-    if (it.odA) tags.push('Asist. vencida' + (it.proxA ? (' (' + it.proxA + ')') : ''));
-    if (it.odL) tags.push('Lect. vencida' + (it.proxL ? (' (' + it.proxL + ')') : ''));
-    return '<div class="list-card clickable" style="border-color:var(--red)" data-bit-eq="' + eq.id + '" onclick="goBitEq(' + eq.id + ')">' +
-      '<div class="title">' + escapeHtml(eq.nombre || 'Equipo') +
-        ' <span class="chip" style="background:#3a2020;color:var(--red)">Pendiente</span></div>' +
-      '<div class="line">👤 ' + escapeHtml(cliName) + ' · ' + escapeHtml(bitTipoLabel(eq.tipo)) + '</div>' +
-      (eq.ubicacion ? ('<div class="line">📍 ' + escapeHtml(eq.ubicacion) + '</div>') : '') +
-      '<div class="line" style="color:var(--red)">⚠ ' + escapeHtml(tags.join(' · ')) + '</div>' +
+  list.innerHTML = groups.map(function (g) {
+    var cliName = (g.cli && g.cli.nombre) ? g.cli.nombre : ('Cliente #' + (g.clienteId || ''));
+    var nA = 0, nL = 0;
+    g.equipos.forEach(function (it) { if (it.odA) nA++; if (it.odL) nL++; });
+    var eqRows = g.equipos.map(function (it) {
+      var tags = [];
+      if (it.odA) tags.push('Asist.');
+      if (it.odL) tags.push('Lect.');
+      return '<div class="bit-pend-eq" onclick="event.stopPropagation();goBitEq(' + it.eq.id + ')" title="Ir al equipo">' +
+        '<span class="bit-pend-eq-name">' + escapeHtml(it.eq.nombre || 'Equipo') + '</span>' +
+        '<span class="bit-pend-eq-tag">⚠ ' + escapeHtml(tags.join(' · ')) + '</span>' +
+      '</div>';
+    }).join('');
+    return '<div class="list-card clickable" style="border-color:var(--red)" data-bit-cli="' + g.clienteId + '" onclick="goBitCliente(' + g.clienteId + ')">' +
+      '<div class="title">👤 ' + escapeHtml(cliName) +
+        ' <span class="chip" style="background:#3a2020;color:var(--red)">' + g.equipos.length + ' pend.</span></div>' +
+      ((g.cli && g.cli.documento) ? ('<div class="line">Doc. ' + escapeHtml(g.cli.documento) + '</div>') : '') +
+      '<div class="line" style="color:var(--red)">⚠ ' +
+        (nA ? (nA + ' asist.') : '') +
+        (nA && nL ? ' · ' : '') +
+        (nL ? (nL + ' lect.') : '') +
+      '</div>' +
+      '<div class="bit-pend-eq-list">' + eqRows + '</div>' +
       '<div class="row-actions" style="margin-top:10px;justify-content:flex-start;flex-wrap:wrap" onclick="event.stopPropagation()">' +
-        '<button type="button" class="sm warn" onclick="viewBitDetail(' + eq.id + ')" title="Ver detalle">👀</button>' +
-        '<button type="button" class="sm success" onclick="bitRecordar(' + eq.id + ')" title="Recordar">💬</button>' +
-        '<button type="button" class="sm print" onclick="printBitEqById(' + eq.id + ')" title="PDF">🖨️</button>' +
-        '<button type="button" class="sm success" onclick="bitRecordar(' + eq.id + ')" title="WhatsApp">📲</button>' +
+        '<button type="button" class="sm warn" onclick="viewBitClientePend(' + g.clienteId + ')" title="Ver">👀</button>' +
+        '<button type="button" class="sm success" onclick="bitRecordarCliente(' + g.clienteId + ')" title="Recordar">💬</button>' +
+        '<button type="button" class="sm print" onclick="printBitClienteById(' + g.clienteId + ')" title="PDF">🖨️</button>' +
+        '<button type="button" class="sm success" onclick="bitRecordarCliente(' + g.clienteId + ')" title="WhatsApp">📲</button>' +
       '</div></div>';
   }).join('');
 }
