@@ -14010,24 +14010,36 @@ function buildBitacoraPrintHtml(opts) {
     hour: '2-digit', minute: '2-digit'
   });
   var title = opts.titulo || 'HOJA DE VIDA DE EQUIPOS DE REFRIGERACIÓN';
-  var css = 'body{font-family:system-ui,Segoe UI,Roboto,sans-serif;color:#111;margin:0;padding:16px;font-size:12px}' +
-    'h1{font-size:16px;margin:0 0 4px}h2{font-size:13px;margin:16px 0 6px;border-bottom:1px solid #ccc;padding-bottom:3px}' +
+  var css = 'body{font-family:system-ui,Segoe UI,Roboto,sans-serif;color:#111;margin:0;padding:0;font-size:12px}' +
+    'h1{font-size:16px;margin:0 0 4px}h2{font-size:14px;margin:0 0 8px;border-bottom:2px solid #1a3a5c;padding-bottom:4px;color:#1a3a5c}' +
+    'h3{font-size:12px;margin:12px 0 6px;color:#333}' +
     '.muted{color:#555;font-size:11px}.box{border:1px solid #ccc;border-radius:6px;padding:10px;margin:8px 0}' +
     'table{width:100%;border-collapse:collapse;margin:6px 0;font-size:11px}' +
     'th,td{border:1px solid #ddd;padding:4px 6px;text-align:left;vertical-align:top}' +
     'th{background:#f0f4f8}.hdr{display:flex;justify-content:space-between;gap:12px;margin-bottom:12px}' +
     '.badge{display:inline-block;background:#e8f0fe;color:#1a3a5c;padding:2px 8px;border-radius:99px;font-size:10px;font-weight:700}' +
-    '@media print{body{padding:8px}.no-print{display:none!important}}';
-  var head = '<div class="hdr"><div>' +
-    '<h1>' + escapeHtml(emp.label || 'AtcbOficial') + '</h1>' +
-    '<div class="muted">' + escapeHtml(emp.tagline || 'Refrigeración Comercial Industrial') + '</div>' +
-    (emp.nit ? ('<div class="muted">NIT ' + escapeHtml(emp.nit) + '</div>') : '') +
-    (emp.tel ? ('<div class="muted">Tel. ' + escapeHtml(emp.tel) + '</div>') : '') +
-    '</div><div style="text-align:right"><div class="badge">BITÁCORA TÉCNICA</div>' +
-    '<div class="muted" style="margin-top:6px">Generado: ' + escapeHtml(stamp) + '</div></div></div>';
-  var cliBlock = '';
-  if (cli) {
-    cliBlock = '<div class="box"><strong>Cliente / establecimiento</strong><br>' +
+    '.eq-page{padding:16px;box-sizing:border-box}' +
+    '.eq-end{margin-top:18px;border-top:1px dashed #aaa;padding-top:6px;font-size:10px;color:#666;text-align:center}' +
+    '@media print{' +
+      'body{padding:0}' +
+      '.no-print{display:none!important}' +
+      '.eq-page{page-break-after:always;break-after:page;min-height:auto}' +
+      '.eq-page:last-child{page-break-after:auto;break-after:auto}' +
+      '@page{margin:12mm 10mm}' +
+    '}';
+
+  function buildHead() {
+    return '<div class="hdr"><div>' +
+      '<h1>' + escapeHtml(emp.label || 'AtcbOficial') + '</h1>' +
+      '<div class="muted">' + escapeHtml(emp.tagline || 'Refrigeración Comercial Industrial') + '</div>' +
+      (emp.nit ? ('<div class="muted">NIT ' + escapeHtml(emp.nit) + '</div>') : '') +
+      (emp.tel ? ('<div class="muted">Tel. ' + escapeHtml(emp.tel) + '</div>') : '') +
+      '</div><div style="text-align:right"><div class="badge">BITÁCORA TÉCNICA</div>' +
+      '<div class="muted" style="margin-top:6px">Generado: ' + escapeHtml(stamp) + '</div></div></div>';
+  }
+  function buildCliBlock() {
+    if (!cli) return '';
+    return '<div class="box"><strong>Cliente / establecimiento</strong><br>' +
       escapeHtml(cli.nombre || '') +
       (cli.documento ? (' · Doc. ' + escapeHtml(cli.documento)) : '') +
       (cli.telefono ? (' · Tel. ' + escapeHtml(cli.telefono)) : '') +
@@ -14035,93 +14047,108 @@ function buildBitacoraPrintHtml(opts) {
       (cli.obs ? ('<br><span class="muted">' + escapeHtml(cli.obs) + '</span>') : '') +
       '</div>';
   }
-  var body = '';
-  eqs.forEach(function (eq, idx) {
-    body += '<h2>' + (idx + 1) + '. ' + escapeHtml(eq.nombre || 'Equipo') +
-      ' <span class="muted">(' + escapeHtml(bitTipoLabel(eq.tipo)) + ')</span></h2>';
-    body += '<div class="box">';
-    body += '<table><tbody>';
-    function row(k, v) {
-      if (v == null || v === '') return;
-      body += '<tr><th style="width:28%">' + k + '</th><td>' + escapeHtml(String(v)) + '</td></tr>';
-    }
-    row('Marca / modelo', [eq.marca, eq.modelo].filter(Boolean).join(' '));
-    row('N° serie', eq.serie);
-    row('Ubicación', eq.ubicacion);
-    row('Refrigerante', eq.refrigerante);
-    row('Capacidad', eq.capacidad);
-    row('Voltaje', eq.voltaje);
-    row('Amperaje nominal', eq.amperajeNominal);
-    row('Fecha instalación', eq.fechaInstalacion);
-    row('Estado', eq.activo === false ? 'Inactivo' : 'Activo / en operación');
-    row('Piezas y materiales', eq.piezas);
-    row('Notas', eq.notas);
-    body += '</tbody></table></div>';
-    var proxA = bitProximaAsist(eq);
-    var proxL = bitProximaLect(eq);
-    body += '<div class="box"><strong>Programación</strong><br>';
-    body += 'Próxima asistencia: <strong>' + escapeHtml(proxA || '— (sin registros)') + '</strong>';
-    if (proxA && bitIsOverdueDate(proxA)) body += ' <span style="color:#c00">(vencida)</span>';
-    body += '<br>Próxima lectura: <strong>' + escapeHtml(proxL || '— (sin registros)') + '</strong>';
-    if (proxL && bitIsOverdueDate(proxL)) body += ' <span style="color:#c00">(vencida)</span>';
-    body += ' <span class="muted"> · Intervalos: asist. cada ' + bitDaysAsistLimit() + ' días · lect. cada ' + bitDaysLectLimit() + ' días</span></div>';
+  function buildFooterLegal() {
+    return '<div style="margin-top:20px;border-top:1px solid #ccc;padding-top:8px;font-size:10px">' +
+      '<p style="margin:0 0 6px">Documento de <strong>hoja de vida técnica</strong> del equipo, con asistencias y lecturas de parámetros, en apoyo al monitoreo de la <strong>cadena de frío</strong> (Colombia).</p>' +
+      '<p class="muted" style="margin:0">Responsable técnico: ' + escapeHtml(emp.name || emp.label || 'Luis Jose Bonilla') +
+      (emp.tel ? (' · ' + escapeHtml(emp.tel)) : '') + '</p></div>';
+  }
 
-    var asist = (eq.asistencias || []).slice().sort(function (a, b) {
-      return String(b.fecha || '').localeCompare(String(a.fecha || ''));
-    });
-    body += '<h2 style="font-size:12px">Asistencias y programas de prevención</h2>';
-    if (!asist.length) {
-      body += '<p class="muted">Sin asistencias registradas.</p>';
-    } else {
-      body += '<table><thead><tr><th>Fecha</th><th>Tipo</th><th>Descripción</th><th>Repuestos</th><th>Técnico</th><th>Costo</th><th>Próxima</th></tr></thead><tbody>';
-      asist.forEach(function (a) {
-        body += '<tr>' +
-          '<td>' + escapeHtml(a.fecha || '') + '</td>' +
-          '<td>' + escapeHtml(bitAsistLabel(a.tipo)) + '</td>' +
-          '<td>' + escapeHtml(a.descripcion || '') + '</td>' +
-          '<td>' + escapeHtml(a.repuestos || '') + '</td>' +
-          '<td>' + escapeHtml(a.tecnico || '') + '</td>' +
-          '<td>' + (a.costo ? ('$ ' + formatMoneyInput(a.costo)) : '') + '</td>' +
-          '<td>' + escapeHtml(a.proxima || '') + '</td></tr>';
+  var pages = '';
+  if (!eqs.length) {
+    pages = '<div class="eq-page">' + buildHead() +
+      '<h1 style="text-align:center;margin:8px 0 12px">' + escapeHtml(title) + '</h1>' +
+      buildCliBlock() +
+      '<p class="muted">Sin equipos registrados.</p>' +
+      buildFooterLegal() + '</div>';
+  } else {
+    eqs.forEach(function (eq, idx) {
+      var isLast = idx === eqs.length - 1;
+      var page = '<div class="eq-page">';
+      page += buildHead();
+      page += '<h1 style="text-align:center;margin:8px 0 12px">' + escapeHtml(title) + '</h1>';
+      page += buildCliBlock();
+      page += '<h2>Equipo ' + (idx + 1) + ' de ' + eqs.length + ' — ' + escapeHtml(eq.nombre || 'Equipo') +
+        ' <span class="muted">(' + escapeHtml(bitTipoLabel(eq.tipo)) + ')</span></h2>';
+
+      page += '<div class="box"><table><tbody>';
+      function row(k, v) {
+        if (v == null || v === '') return;
+        page += '<tr><th style="width:28%">' + k + '</th><td>' + escapeHtml(String(v)) + '</td></tr>';
+      }
+      row('Marca / modelo', [eq.marca, eq.modelo].filter(Boolean).join(' '));
+      row('N° serie', eq.serie);
+      row('Ubicación', eq.ubicacion);
+      row('Refrigerante', eq.refrigerante);
+      row('Capacidad', eq.capacidad);
+      row('Voltaje', eq.voltaje);
+      // Sin Amperaje nominal ni Piezas y materiales (solo en master cliente PDF)
+      row('Fecha instalación', eq.fechaInstalacion);
+      row('Estado', eq.activo === false ? 'Inactivo' : 'Activo / en operación');
+      row('Notas', eq.notas);
+      page += '</tbody></table></div>';
+
+      var proxA = bitProximaAsist(eq);
+      var proxL = bitProximaLect(eq);
+      page += '<div class="box"><strong>Programación</strong><br>';
+      page += 'Próxima asistencia: <strong>' + escapeHtml(proxA || '— (sin registros)') + '</strong>';
+      if (proxA && bitIsOverdueDate(proxA)) page += ' <span style="color:#c00">(vencida)</span>';
+      page += '<br>Próxima lectura: <strong>' + escapeHtml(proxL || '— (sin registros)') + '</strong>';
+      if (proxL && bitIsOverdueDate(proxL)) page += ' <span style="color:#c00">(vencida)</span>';
+      page += ' <span class="muted"> · Intervalos: asist. cada ' + bitDaysAsistLimit() + ' días · lect. cada ' + bitDaysLectLimit() + ' días</span></div>';
+
+      var asist = (eq.asistencias || []).slice().sort(function (a, b) {
+        return String(b.fecha || '').localeCompare(String(a.fecha || ''));
       });
-      body += '</tbody></table>';
-    }
+      page += '<h3>Asistencias y programas de prevención</h3>';
+      if (!asist.length) {
+        page += '<p class="muted">Sin asistencias registradas.</p>';
+      } else {
+        page += '<table><thead><tr><th>Fecha</th><th>Tipo</th><th>Descripción</th><th>Costo</th></tr></thead><tbody>';
+        asist.forEach(function (a) {
+          page += '<tr>' +
+            '<td>' + escapeHtml(a.fecha || '') + '</td>' +
+            '<td>' + escapeHtml(bitAsistLabel(a.tipo)) + '</td>' +
+            '<td>' + escapeHtml(a.descripcion || '') + '</td>' +
+            '<td>' + (a.costo ? ('$ ' + formatMoneyInput(a.costo)) : '') + '</td></tr>';
+        });
+        page += '</tbody></table>';
+      }
 
-    var lect = (eq.lecturas || []).slice().sort(function (a, b) {
-      return String(b.fecha || '').localeCompare(String(a.fecha || ''));
-    });
-    body += '<h2 style="font-size:12px">Control y lectura de parámetros</h2>';
-    if (!lect.length) {
-      body += '<p class="muted">Sin lecturas registradas.</p>';
-    } else {
-      body += '<table><thead><tr><th>Fecha</th><th>Temp °C</th><th>Amp</th><th>P alta</th><th>P baja</th><th>kWh</th><th>Programación</th><th>Obs.</th></tr></thead><tbody>';
-      lect.forEach(function (l) {
-        body += '<tr>' +
-          '<td>' + escapeHtml(l.fecha || '') + '</td>' +
-          '<td>' + (l.temperatura != null ? escapeHtml(String(l.temperatura)) : '') + '</td>' +
-          '<td>' + (l.amperaje != null ? escapeHtml(String(l.amperaje)) : '') + '</td>' +
-          '<td>' + (l.presionAlta != null ? escapeHtml(String(l.presionAlta)) : '') + '</td>' +
-          '<td>' + (l.presionBaja != null ? escapeHtml(String(l.presionBaja)) : '') + '</td>' +
-          '<td>' + (l.consumoKwh != null ? escapeHtml(String(l.consumoKwh)) : '') + '</td>' +
-          '<td>' + escapeHtml(l.programacion || '') + '</td>' +
-          '<td>' + escapeHtml(l.observaciones || '') + '</td></tr>';
+      var lect = (eq.lecturas || []).slice().sort(function (a, b) {
+        return String(b.fecha || '').localeCompare(String(a.fecha || ''));
       });
-      body += '</tbody></table>';
-    }
-  });
+      page += '<h3>Control y lectura de parámetros</h3>';
+      if (!lect.length) {
+        page += '<p class="muted">Sin lecturas registradas.</p>';
+      } else {
+        page += '<table><thead><tr><th>Fecha</th><th>Temp °C</th><th>Amp</th><th>P alta</th><th>P baja</th><th>kWh</th><th>Programación</th><th>Obs.</th></tr></thead><tbody>';
+        lect.forEach(function (l) {
+          page += '<tr>' +
+            '<td>' + escapeHtml(l.fecha || '') + '</td>' +
+            '<td>' + (l.temperatura != null ? escapeHtml(String(l.temperatura)) : '') + '</td>' +
+            '<td>' + (l.amperaje != null ? escapeHtml(String(l.amperaje)) : '') + '</td>' +
+            '<td>' + (l.presionAlta != null ? escapeHtml(String(l.presionAlta)) : '') + '</td>' +
+            '<td>' + (l.presionBaja != null ? escapeHtml(String(l.presionBaja)) : '') + '</td>' +
+            '<td>' + (l.consumoKwh != null ? escapeHtml(String(l.consumoKwh)) : '') + '</td>' +
+            '<td>' + escapeHtml(l.programacion || '') + '</td>' +
+            '<td>' + escapeHtml(l.observaciones || '') + '</td></tr>';
+        });
+        page += '</tbody></table>';
+      }
 
-  var footer = '<div style="margin-top:24px;border-top:1px solid #ccc;padding-top:10px;font-size:11px">' +
-    '<p>El presente documento constituye la <strong>hoja de vida técnica</strong> de los equipos de refrigeración del establecimiento, ' +
-    'con registro de asistencias, mantenimientos y lecturas de parámetros de operación, en apoyo al monitoreo de la ' +
-    '<strong>cadena de frío</strong> y a las obligaciones sanitarias aplicables en Colombia.</p>' +
-    '<p class="muted">Responsable técnico: ' + escapeHtml(emp.name || emp.label || 'Luis Jose Bonilla') +
-    (emp.tel ? (' · ' + escapeHtml(emp.tel)) : '') + '</p></div>';
+      page += buildFooterLegal();
+      page += '<div class="eq-end">— Fin del equipo ' + (idx + 1) + ' de ' + eqs.length +
+        ': ' + escapeHtml(eq.nombre || 'Equipo') + ' —</div>';
+      page += '</div>';
+      pages += page;
+    });
+  }
 
   return '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>' +
     escapeHtml(title) + '</title><style>' + css + '</style></head><body>' +
-    head + '<h1 style="text-align:center;margin:8px 0 12px">' + escapeHtml(title) + '</h1>' +
-    cliBlock + body + footer +
-    '<p class="no-print" style="margin-top:16px"><button onclick="window.print()">Imprimir / Guardar PDF</button></p>' +
+    pages +
+    '<p class="no-print" style="margin:16px;text-align:center"><button onclick="window.print()">Imprimir / Guardar PDF</button></p>' +
     '</body></html>';
 }
 
