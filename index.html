@@ -5261,19 +5261,41 @@ function prodLabIPick(i, name) {
 }
 function recalcProdLabCost() {
   let costo = 0;
-  prodLabQ.forEach(l => { costo += (l.g || 0) * (l.precio || 0); });
-  prodLabI.forEach(l => { costo += (l.u || 0) * (l.precio || 0); });
-  const margen = parseFloat((document.getElementById('pLabMargen') || {}).value) || 0;
-  const pvp = costo + costo * (margen / 100);
-  if (document.getElementById('pCompra')) pCompra.value = Math.round(costo * 100) / 100;
-  if (document.getElementById('pVenta') && margen > 0) pVenta.value = Math.round(pvp * 100) / 100;
+  (prodLabQ || []).forEach(l => { costo += (Number(l.g) || 0) * (Number(l.precio) || 0); });
+  (prodLabI || []).forEach(l => { costo += (Number(l.u) || 0) * (Number(l.precio) || 0); });
+  const mgEl = document.getElementById('pLabMargen');
+  let margen = parseFloat(mgEl && mgEl.value);
+  if (!Number.isFinite(margen) || margen < 0) margen = 0;
+  const pvp = costo * (1 + margen / 100);
+  if (document.getElementById('pCompra')) {
+    pCompra.value = Math.round(costo * 100) / 100;
+    try { pCompra.readOnly = true; pCompra.title = 'Calculado desde la fórmula Lab (solo lectura)'; } catch (e) {}
+  }
+  if (document.getElementById('pVenta')) {
+    pVenta.value = Math.round(pvp * 100) / 100;
+    try { pVenta.readOnly = true; pVenta.title = 'Calculado: costo + margen % (edita el margen)'; } catch (e) {}
+  }
   const hint = document.getElementById('pLabHint');
-  if (hint) hint.textContent = 'Costo calc: ' + money(costo) + (margen ? ' · PVP ~ ' + money(pvp) : '');
+  if (hint) {
+    hint.textContent = 'Costo: ' + money(costo) + ' · Margen ' + margen + '% · PVP: ' + money(pvp) +
+      '  ·  Cambia el % para recalcular venta';
+  }
 }
 function showProdLabBox(show) {
   const box = document.getElementById('prodLabBox');
   if (!box) return;
   box.style.display = show ? 'block' : 'none';
+  // Lab: compra/venta vienen del cálculo. Producto libre: editables.
+  try {
+    if (document.getElementById('pCompra')) {
+      pCompra.readOnly = !!show;
+      pCompra.title = show ? 'Calculado desde la fórmula Lab' : '';
+    }
+    if (document.getElementById('pVenta')) {
+      pVenta.readOnly = !!show;
+      pVenta.title = show ? 'Calculado con margen %' : '';
+    }
+  } catch (e) {}
 }
 
 /** Redimensiona imagen conservando calidad y transparencia (PNG/WebP → PNG; foto → JPEG alto) */
@@ -5816,6 +5838,54 @@ function waProdObs(id) {
   if (!obs && !urls.length) return toast('Sin observaciones ni imágenes para enviar');
   shareTextAndImages(name || 'Producto', text, urls);
 }
+
+/** Mejor fórmula Lab existente de un producto (para clonar a otra capacidad) */
+function pickSourceLabCap(p) {
+  const caps = getProductCaps(p) || {};
+  const keys = Object.keys(caps).map(Number).filter(function (n) { return n > 0; }).sort(function (a, b) { return a - b; });
+  let best = null;
+  keys.forEach(function (ml) {
+    const c = caps[String(ml)] || {};
+    const lab = c.lab || null;
+    const nQ = lab && lab.quim ? lab.quim.filter(function (x) { return x && x.prod; }).length : 0;
+    if (nQ > 0) {
+      if (!best || nQ > best.nQ || (nQ === best.nQ && ml > best.ml)) {
+        best = { ml: ml, lab: lab, compra: +c.compra || 0, venta: +c.venta || 0, nQ: nQ };
+      }
+    }
+  });
+  if (!best && p && p.lab && (p.lab.quim || []).some(function (x) { return x && x.prod; })) {
+    best = { ml: +p.lab.ml || 0, lab: p.lab, compra: +p.compra || 0, venta: +p.venta || 0, nQ: (p.lab.quim || []).length };
+  }
+  return best;
+}
+/** Clona fórmula escalando gramos por ratio de ml (misma receta, otra capacidad) */
+function cloneLabFormulaScaled(srcLab, srcMl, destMl) {
+  srcMl = +srcMl || 0;
+  destMl = +destMl || 0;
+  const ratio = (srcMl > 0 && destMl > 0) ? (destMl / srcMl) : 1;
+  const quim = ((srcLab && srcLab.quim) || []).filter(function (x) { return x && x.prod; }).map(function (x) {
+    return {
+      prod: x.prod,
+      g: Math.round((Number(x.g) || 0) * ratio * 10000) / 10000,
+      precio: Number(x.precio) || 0
+    };
+  });
+  const imp = ((srcLab && srcLab.imp) || []).filter(function (x) { return x && x.prod; }).map(function (x) {
+    return {
+      prod: x.prod,
+      u: Number(x.u) || 0,
+      precio: Number(x.precio) || 0
+    };
+  });
+  return {
+    ml: destMl,
+    margen: (srcLab && srcLab.margen != null) ? +srcLab.margen : 50,
+    quim: quim,
+    imp: imp
+  };
+}
+
 function startLabNewCap(id) {
   const p = products.find(x => x.id === id);
   if (!p) return;
@@ -5833,22 +5903,51 @@ function startLabNewCap(id) {
   const ln = document.getElementById('labNombre');
   if (ln) ln.value = name;
   const lc = document.getElementById('labCodigo');
-  if (lc) lc.value = p.codigo || '';
-  const _lu=document.getElementById('labImgUrl'); if(_lu)_lu.value=normImgUrl(p.img||''); setProdImgPreview(document.getElementById('labImgPreview'), normImgUrl(p.img||'')||'');
-  const lu = document.getElementById('labImgUrl'); if (lu) lu.value = '';
+  if (lc) {
+    lc.value = p.codigo || '';
+    lc.readOnly = true;
+    lc.title = 'Mismo código del producto Lab (no cambiar al agregar capacidad)';
+  }
+  const imgUrl = normImgUrl(p.img || '');
+  const _lu = document.getElementById('labImgUrl');
+  if (_lu) _lu.value = imgUrl;
+  setProdImgPreview(document.getElementById('labImgPreview'), imgUrl || '');
   const lo = document.getElementById('labObs');
   if (lo) lo.value = p.obs || '';
+  const lf = document.getElementById('labFamilia');
+  if (lf) lf.value = p.familia || p.familiaOlfativa || '';
+  const lft = document.getElementById('labFichaTecnicaUrl');
+  if (lft) lft.value = normImgUrl(p.fichaTecnica || '');
+
   const ml = available[0];
   const sel = document.getElementById('labML');
   if (sel) {
     try { renderCapsUI(); } catch (e) {}
     sel.value = String(ml);
   }
-  const mg = document.getElementById('labMargen');
-  if (mg && !mg.value) mg.value = '50';
-  labQ = [{ prod: '', g: 0, precio: 0 }];
-  labI = [{ prod: '', u: 0, precio: 0 }];
-  renderLabQuim(); renderLabImp(); calcLab();
+
+  // Clonar fórmula de una capacidad ya existente (escalada a los nuevos ml)
+  const src = pickSourceLabCap(p);
+  let cloned = null;
+  if (src && src.lab) {
+    cloned = cloneLabFormulaScaled(src.lab, src.ml, ml);
+  }
+  if (cloned && cloned.quim.length) {
+    labQ = cloned.quim.map(x => ({ ...x }));
+    labI = (cloned.imp && cloned.imp.length) ? cloned.imp.map(x => ({ ...x })) : [];
+    const mg = document.getElementById('labMargen');
+    if (mg) mg.value = String(cloned.margen != null ? cloned.margen : 50);
+    try { refreshOpenLabPricesFromInsumos(); } catch (e0) {}
+    renderLabQuim(); renderLabImp(); calcLab();
+    toast('Lab: ' + name + ' · ' + ml + ' ml · fórmula clonada desde ' + src.ml + ' ml (escalada)');
+  } else {
+    labQ = [{ prod: '', g: 0, precio: 0 }];
+    labI = [];
+    const mg = document.getElementById('labMargen');
+    if (mg && !mg.value) mg.value = '50';
+    renderLabQuim(); renderLabImp(); calcLab();
+    toast('Lab: ' + name + ' · ' + ml + ' ml (sin fórmula previa para clonar)');
+  }
   const f = document.getElementById('labFormula');
   if (f) f.open = true;
   const r = document.getElementById('labResultado');
@@ -5856,7 +5955,6 @@ function startLabNewCap(id) {
   setTimeout(() => {
     try { document.getElementById('labNombre')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
   }, 200);
-  toast('Lab: ' + name + ' · capacidad ' + ml + ' ml (faltan: ' + available.join(', ') + ')');
 }
 function openProdForm(title) {
   document.getElementById('prodFormTitle').textContent = title || 'Producto';
@@ -5879,10 +5977,11 @@ function fillPLabMLSelect(selected) {
 }
 
 function loadProdLabIntoForm(lab, ml) {
-  prodLabQ = ((lab && lab.quim) || []).map(x => ({...x}));
-  prodLabI = ((lab && lab.imp) || []).map(x => ({...x}));
+  let src = lab;
+  // Si la capacidad no trae químicos, no inventar: dejar vacío (el usuario debe cargar o clonar)
+  prodLabQ = ((src && src.quim) || []).filter(function (x) { return x && x.prod; }).map(x => ({ ...x }));
+  prodLabI = ((src && src.imp) || []).filter(function (x) { return x && x.prod; }).map(x => ({ ...x }));
   if (!prodLabQ.length) prodLabQ = [{ prod: '', g: 0, precio: 0 }];
-  if (!prodLabI.length) prodLabI = [{ prod: '', u: 1, precio: 0 }];
   // Precios vivos desde insumos al abrir edición Lab
   try {
     const pm = buildInsumoPriceMap();
@@ -5895,9 +5994,11 @@ function loadProdLabIntoForm(lab, ml) {
       if (hit) l.precio = +hit.precio || 0;
     });
   } catch (e) {}
-  fillPLabMLSelect(ml != null ? ml : (lab && lab.ml) || getLabCaps()[0]);
+  fillPLabMLSelect(ml != null ? ml : (src && src.ml) || getLabCaps()[0]);
   const mg = document.getElementById('pLabMargen');
-  if (mg) mg.value = (lab && lab.margen != null) ? lab.margen : 50;
+  if (mg) {
+    mg.value = (src && src.margen != null && src.margen !== '') ? src.margen : 50;
+  }
   showProdLabBox(true);
   renderProdLabQuim(); renderProdLabImp();
   try { recalcProdLabCost(); } catch (e) {}
@@ -5942,9 +6043,12 @@ async function editProd(id) {
     if (ml == null) { editingProdId = null; return; }
     editingCapMl = ml;
     const c = caps[String(ml)] || {};
-    pCompra.value = c.compra != null ? c.compra : (p.compra || 0);
-    pVenta.value = c.venta != null ? c.venta : (p.venta || 0);
-    loadProdLabIntoForm(c.lab || p.lab, ml);
+    // Preferir lab de ESA capacidad; no mezclar con otra ml
+    let labCap = c.lab || null;
+    if (!labCap || !(labCap.quim || []).some(function (x) { return x && x.prod; })) {
+      if (p.lab && +p.lab.ml === +ml) labCap = p.lab;
+    }
+    loadProdLabIntoForm(labCap || { ml: ml, margen: 50, quim: [], imp: [] }, ml);
     // Bloquear cambio de capacidad al editar (evita sobrescribir otra)
     const sel = document.getElementById('pLabML');
     if (sel) { sel.value = String(ml); sel.disabled = true; }
@@ -6074,7 +6178,10 @@ btnSaveProd.onclick = async () => {
       quim: prodLabQ.filter(x => x.prod).map(x => ({ prod: x.prod, g: +x.g || 0, precio: +x.precio || 0 })),
       imp: [] // fórmulas solo con químicos (gramos)
     };
-    if (!lab.quim.length) lab = null;
+    if (!lab.quim.length) {
+      if (editingCapMl != null) return toast('La fórmula Lab necesita al menos un químico');
+      lab = null;
+    }
   }
 
   // Edición de UNA capacidad de perfume lab
@@ -12224,9 +12331,10 @@ function openCapModal(p) {
     }
     const actions = modal.querySelector('.modal-actions');
     if (actions) {
-      actions.innerHTML = mlList.map(c =>
-        `<button type="button" data-cap="${c}" class="secondary" style="font-weight:700">${c} ml</button>`
-      ).join('') + '<button type="button" id="capCancel" class="danger">Cancelar</button>';
+      actions.innerHTML = mlList.map(c => {
+        const has = !!caps[String(c)];
+        return `<button type="button" data-cap="${c}" data-has="${has ? '1' : '0'}" class="${has ? 'secondary' : 'success'}" style="font-weight:700">${has ? (c + ' ml') : ('➕ ' + c + ' ml')}</button>`;
+      }).join('') + '<button type="button" id="capCancel" class="danger">Cancelar</button>';
     }
     const finish = (ml) => {
       modal.classList.remove('open');
@@ -12234,10 +12342,13 @@ function openCapModal(p) {
     };
     modal.querySelectorAll('button[data-cap]').forEach(b => {
       const k = b.getAttribute('data-cap');
-      const has = !!caps[String(k)];
-      b.disabled = !has;
-      b.style.opacity = has ? '1' : '.4';
-      b.onclick = () => finish(has ? +k : null);
+      const has = b.getAttribute('data-has') === '1';
+      b.onclick = () => {
+        if (has) return finish(+k);
+        // Nueva capacidad: ir a Lab clonando fórmula
+        finish(null);
+        try { startLabNewCap(p.id); } catch (e) { toast('No se pudo abrir Lab para nueva capacidad'); }
+      };
     });
     const cancel = document.getElementById('capCancel');
     if (cancel) cancel.onclick = () => finish(null);
@@ -12318,6 +12429,8 @@ async function guardarStockLab() {
   try { refreshOpenLabPricesFromInsumos(); } catch (e) {}
   const r = calcLab();
   const ml = parseFloat(document.getElementById('labML').value) || 0;
+  const nQuim = (labQ || []).filter(function (x) { return x && x.prod && (+x.g || 0) > 0; }).length;
+  if (!nQuim) return toast('Agrega al menos un químico (gramos) en la fórmula');
   if (!getLabCaps().includes(ml)) return toast('Elige una capacidad válida (' + getLabCaps().join(', ') + ' ml)');
   const compra = Math.round(r.costo * 100) / 100;
   const venta = Math.round(r.pvp * 100) / 100;
